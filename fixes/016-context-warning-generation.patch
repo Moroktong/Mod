@@ -1,0 +1,71 @@
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt
+@@ -285,9 +285,11 @@
+             val providerConfig = rawProviderConfig
+             // The API-only invocation is part of the raw path so tool continuations (refused
+             // rounds of a Preserve-Context Compact) keep it before their tool rows.
+-            val dispatchPath = config.initialUserPrompt?.takeIf(String::isNotBlank)
+-                ?.let { prompt -> currentPath + initialUserMessage(currentPath.lastOrNull(), prompt) }
+-                ?: currentPath
++            val dispatchPath = runContextTools.control.withContextWarning(
++                config.initialUserPrompt?.takeIf(String::isNotBlank)
++                    ?.let { prompt -> currentPath + initialUserMessage(currentPath.lastOrNull(), prompt) }
++                    ?: currentPath,
++            )
+             val rejectToolCalls = config.rejectToolCalls
+ 
+             var toolCallData: ToolCallData? = null
+@@ -617,11 +619,12 @@
+ 
+                 uiUpdateGate.reset()
+ 
++                val warnedToolPath = runContextTools.control.withContextWarning(toolPath)
+                 val apiToolPath = if (providerConfig.requestResolver != null) {
+-                    toolPath
++                    warnedToolPath
+                 } else {
+                     projectGenerationInputMessages(
+-                        messages = toolPath,
++                        messages = warnedToolPath,
+                         includeImages = providerConfig.includeImages,
+                         userPrepend = config.userPrepend,
+                         userPostpend = config.userPostpend,
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -379,6 +379,15 @@
+     <string name="context_compact_retain_desc">Messages preserved verbatim after each compact</string>
+     <string name="context_compact_threshold">Automatic Compact Threshold</string>
+     <string name="context_compact_threshold_desc">Compact when estimated context reaches this percentage of the selected window</string>
++    <string name="context_warning_title">Context Warning</string>
++    <string name="context_warning_enabled">Warn AI about context limit</string>
++    <string name="context_warning_enabled_desc">When the context reaches the threshold, the AI receives a warning and instructions to prepare and compress its context</string>
++    <string name="context_warning_threshold">Warning Threshold</string>
++    <string name="context_warning_threshold_desc">Warn the AI when the estimated context reaches this percentage of the selected window (50 to 100 percent)</string>
++    <string name="context_warning_prompt">Warning Prompt</string>
++    <string name="context_warning_prompt_desc">Message the AI receives at the threshold. Placeholders: {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}</string>
++    <string name="context_compress_prompt">Compression Prompt</string>
++    <string name="context_compress_prompt_desc">Instructions the AI receives before compressing, together with the warning</string>
+     <string name="context_compact_manual">Compact context</string>
+     <string name="context_compacting">Compacting context…</string>
+     <string name="context_compact_failed">Compact failed</string>
+diff --git a/app/src/main/res/values-ru/strings.xml b/app/src/main/res/values-ru/strings.xml
+--- a/app/src/main/res/values-ru/strings.xml
++++ b/app/src/main/res/values-ru/strings.xml
+@@ -409,6 +409,15 @@
+     <string name="context_compact_select_model">Выбрать модель сжатия</string>
+     <string name="context_compact_threshold">Порог автоматического сжатия</string>
+     <string name="context_compact_threshold_desc">Сжимать, когда оценённый контекст достигнет этого процента выбранного окна</string>
++    <string name="context_warning_title">Предупреждение о контексте</string>
++    <string name="context_warning_enabled">Предупреждать ИИ о лимите контекста</string>
++    <string name="context_warning_enabled_desc">Когда контекст достигнет порога, ИИ получит предупреждение и инструкцию подготовиться и сжать контекст своими инструментами</string>
++    <string name="context_warning_threshold">Порог предупреждения</string>
++    <string name="context_warning_threshold_desc">Предупреждать ИИ, когда оценённый контекст достигнет этого процента выбранного окна (от 50 до 100 процентов)</string>
++    <string name="context_warning_prompt">Промпт предупреждения</string>
++    <string name="context_warning_prompt_desc">Сообщение, которое ИИ увидит при достижении порога. Подстановки: {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}</string>
++    <string name="context_compress_prompt">Промпт сжатия</string>
++    <string name="context_compress_prompt_desc">Инструкции, которые ИИ получает перед сжатием вместе с предупреждением</string>
+     <string name="context_compact_retain">Недавние сообщения для сохранения</string>
+     <string name="context_compact_retain_desc">Сообщения, сохраняемые дословно после каждого сжатия</string>
+     <string name="context_compact_manual">Сжать контекст</string>
