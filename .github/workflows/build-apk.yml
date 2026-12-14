@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'recursive-subagents.patch.b64'
+      - 'fixes/**'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -13,7 +14,7 @@ permissions:
 
 concurrency:
   group: build-apk
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -45,6 +46,16 @@ jobs:
         run: |
           cd src
           git apply -p2 --verbose /tmp/rs.patch
+          git status --short
+
+      - name: Apply follow-up fixes
+        run: |
+          cd src
+          shopt -s nullglob
+          for f in ../recipe/fixes/*.patch; do
+            echo "applying $f"
+            git apply -p1 --verbose "$f"
+          done
           git status --short
 
       - uses: actions/setup-java@v4

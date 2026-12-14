@@ -1,0 +1,13 @@
+--- a/app/src/main/java/com/newoether/agora/data/SubagentDepthSettings.kt
++++ b/app/src/main/java/com/newoether/agora/data/SubagentDepthSettings.kt
+@@ -5,8 +5,8 @@
+ import kotlinx.coroutines.flow.map
+ 
+ /** Nesting limit for Subagent delegation, persisted next to the other Subagent limits. */
+-val SettingsManager.subagentMaxDepthFlow: Flow<Int> =
+-    context.dataStore.data.map { normalizeSubagentMaxDepth(it[SUBAGENT_MAX_DEPTH]) }
++val SettingsManager.subagentMaxDepthFlow: Flow<Int>
++    get() = context.dataStore.data.map { normalizeSubagentMaxDepth(it[SUBAGENT_MAX_DEPTH]) }
+ 
+ suspend fun SettingsManager.saveSubagentMaxDepth(value: Int) {
+     context.dataStore.edit { it[SUBAGENT_MAX_DEPTH] = normalizeSubagentMaxDepth(value) }
