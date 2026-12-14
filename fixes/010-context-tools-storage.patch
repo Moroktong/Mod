@@ -1,0 +1,149 @@
+diff --git a/data/database/src/main/kotlin/com/newoether/agora/data/local/ChatContextCompactDao.kt b/data/database/src/main/kotlin/com/newoether/agora/data/local/ChatContextCompactDao.kt
+--- a/data/database/src/main/kotlin/com/newoether/agora/data/local/ChatContextCompactDao.kt
++++ b/data/database/src/main/kotlin/com/newoether/agora/data/local/ChatContextCompactDao.kt
+@@ -39,6 +39,9 @@
+     @Insert(onConflict = OnConflictStrategy.ABORT)
+     suspend fun insertRun(run: RunEntity)
+ 
++    @Insert(onConflict = OnConflictStrategy.ABORT)
++    suspend fun insertModelCompactMessage(message: MessageEntity)
++
+     @Query("SELECT * FROM runs WHERE id = :runId")
+     suspend fun getRun(runId: String): RunEntity?
+ 
+@@ -224,6 +227,72 @@
+         )
+     }
+ 
++
++    /**
++     * Commits a model-authored Compact as its own canonical graph node: one terminal dedicated Run
++     * plus the SUCCESS summary message, selected under its durable parent boundary. No provider
++     * call participates, so the node and its Run are already terminal on insert.
++     */
++    @Transaction
++    suspend fun appendModelContextCompact(
++        compactRun: RunEntity,
++        compactMessage: MessageEntity,
++        expectedParentId: String,
++        at: Long,
++    ): MessageEntity {
++        require(compactRun.status.isTerminal && compactRun.activeSlot == null) {
++            "Model Compact Run must already be terminal"
++        }
++        require(compactMessage.id.startsWith(ModelConstants.COMPACT_MSG_PREFIX)) {
++            "Model Compact message must carry the Compact identity prefix"
++        }
++        require(compactMessage.status == MessageStatus.SUCCESS) {
++            "Model Compact message must be SUCCESS"
++        }
++        require(compactMessage.runSequence == 0L) {
++            "Model Compact message must be the only message of its Run"
++        }
++        require(compactMessage.runId == compactRun.id) {
++            "Model Compact message must belong to its own Run"
++        }
++        require(compactMessage.parentId == expectedParentId) {
++            "Model Compact message must attach to the expected boundary"
++        }
++        require(compactMessage.conversationId == compactRun.conversationId) {
++            "Model Compact message and Run must share one conversation"
++        }
++        val parent = getMessage(expectedParentId)
++            ?: error("Compact parent $expectedParentId disappeared")
++        require(parent.conversationId == compactRun.conversationId) {
++            "Compact parent and Run must share one conversation"
++        }
++        require(compactRun.parentRunId == parent.runId) {
++            "Model Compact Run must continue the parent Run"
++        }
++        check(getLiveRun(parent.conversationId) == null) {
++            "Conversation already has a live Run"
++        }
++        val conversation = getConversation(parent.conversationId)
++            ?: error("Conversation ${parent.conversationId} disappeared")
++
++        insertRun(compactRun)
++        insertModelCompactMessage(compactMessage)
++        val messageSelections = decodeCompactSelections(conversation.selectedBranchesJson).apply {
++            put(parent.id, compactMessage.id)
++        }
++        val runSelections = decodeCompactSelections(conversation.selectedRunBranchesJson).apply {
++            put(parent.runId, compactRun.id)
++        }
++        check(
++            updateSelectionsForRunDeletion(
++                conversationId = parent.conversationId,
++                selectedBranchesJson = encodeCompactSelections(messageSelections),
++                selectedRunBranchesJson = encodeCompactSelections(runSelections),
++                at = at,
++            ) == 1
++        ) { "Conversation ${parent.conversationId} disappeared during Model Compact admission" }
++        return compactMessage
++    }
+ 
+     @Transaction
+     suspend fun removeContextCompact(messageId: String): Boolean {
+diff --git a/app/src/main/java/com/newoether/agora/data/repository/ConversationModelCompact.kt b/app/src/main/java/com/newoether/agora/data/repository/ConversationModelCompact.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/data/repository/ConversationModelCompact.kt
+@@ -0,0 +1,58 @@
++package com.newoether.agora.data.repository
++
++import com.newoether.agora.data.local.MessageEntity
++import com.newoether.agora.data.local.RunEntity
++import com.newoether.agora.model.MessageStatus
++import com.newoether.agora.model.Participant
++import com.newoether.agora.model.RunEndReason
++import com.newoether.agora.model.RunStatus
++
++/**
++ * Commits a model-written Compact summary as a canonical graph node under [parentMessageId].
++ *
++ * The model already produced the summary inside its own Run, so no provider call is repeated here:
++ * the dedicated Compact Run is terminal on insert and the SUCCESS summary becomes the selected
++ * child of the boundary message, exactly like a Compact that was generated explicitly.
++ */
++suspend fun ConversationRepository.appendModelContextCompact(
++    parentMessageId: String,
++    summary: String,
++    modelName: String?,
++    messageId: String,
++    runId: String,
++    at: Long = System.currentTimeMillis(),
++): MessageEntity {
++    val parent = chatDao.getMessage(parentMessageId)
++        ?: error("Compact parent $parentMessageId disappeared")
++    val compactRun = RunEntity(
++        id = runId,
++        conversationId = parent.conversationId,
++        parentRunId = parent.runId,
++        status = RunStatus.COMPLETED,
++        activeSlot = null,
++        startedAt = at,
++        lastCheckpointAt = at,
++        endedAt = at,
++        endReason = RunEndReason.MODEL_COMPLETED,
++    )
++    val compactMessage = MessageEntity(
++        id = messageId,
++        conversationId = parent.conversationId,
++        parentId = parent.id,
++        text = summary,
++        status = MessageStatus.SUCCESS,
++        participant = Participant.MODEL,
++        timestamp = at,
++        modelName = modelName,
++        runId = runId,
++        runSequence = 0L,
++    )
++    return withSemanticTransaction(listOf(compactMessage.id), at) {
++        chatDao.appendModelContextCompact(
++            compactRun = compactRun,
++            compactMessage = compactMessage,
++            expectedParentId = parent.id,
++            at = at,
++        ).also { claimMessageDirectories(listOf(it)) }
++    }
++}

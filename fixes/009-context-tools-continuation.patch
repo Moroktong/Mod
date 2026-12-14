@@ -1,0 +1,158 @@
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt b/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
+@@ -103,6 +103,9 @@
+         toUiMessage = { it.toUiChatMessage(appContext) },
+         isConversationVisible = ::isConversationVisible,
+         onAutomaticCompactContinuation = ::scheduleAutomaticCompactContinuation,
++        onModelCompactContinuation = { request, state ->
++            scheduleModelCompactContinuation(request, state, executionCoordinator, convRepo, standardContinuationLauncher)
++        },
+     )
+     private val standardContinuationLauncher = StandardGenerationContinuationLauncher(
+         conversations = convRepo,
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/BoundRunGenerationLauncher.kt b/app/src/main/java/com/newoether/agora/viewmodel/BoundRunGenerationLauncher.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/BoundRunGenerationLauncher.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/BoundRunGenerationLauncher.kt
+@@ -40,8 +40,17 @@
+     val generationRequest: BoundRunGenerationRequest,
+     val parentMessageId: String,
+     val config: AutomaticCompactConfig,
++    /** Model-written handoff summary; non-null means no Compact LLM call is needed. */
++    val modelSummary: String? = null,
+ )
+ 
++/** A model-written Compact boundary: the summary already exists, so no Compact Run is generated. */
++internal data class ModelCompactContinuationRequest(
++    val generationRequest: BoundRunGenerationRequest,
++    val parentMessageId: String,
++    val summary: String,
++)
++
+ internal class BoundRunGenerationLauncher(
+     private val conversations: ConversationRepository,
+     private val generationManagerProvider: () -> GenerationManager,
+@@ -57,6 +66,10 @@
+         request: AutomaticCompactContinuationRequest,
+         state: ConversationGenerationState,
+     ) -> Unit = { _, _ -> },
++    private val onModelCompactContinuation: (
++        request: ModelCompactContinuationRequest,
++        state: ConversationGenerationState,
++    ) -> Unit = { _, _ -> },
+     private val clock: () -> Long = System::currentTimeMillis,
+ ) {
+     suspend fun launch(
+@@ -131,14 +144,28 @@
+                 requestTrace = requestTrace,
+             )
+             result.followUpParentMessageId?.let { parentMessageId ->
+-                onAutomaticCompactContinuation(
+-                    AutomaticCompactContinuationRequest(
+-                        generationRequest = request,
+-                        parentMessageId = parentMessageId,
+-                        config = automaticCompactConfig,
+-                    ),
+-                    state,
+-                )
++                val summary = result.modelCompactSummary
++                if (!summary.isNullOrBlank()) {
++                    // The model already wrote the summary: commit it as the boundary and continue
++                    // from it without another Compact generation.
++                    onModelCompactContinuation(
++                        ModelCompactContinuationRequest(
++                            generationRequest = request,
++                            parentMessageId = parentMessageId,
++                            summary = summary,
++                        ),
++                        state,
++                    )
++                } else {
++                    onAutomaticCompactContinuation(
++                        AutomaticCompactContinuationRequest(
++                            generationRequest = request,
++                            parentMessageId = parentMessageId,
++                            config = automaticCompactConfig,
++                        ),
++                        state,
++                    )
++                }
+             }
+         } catch (e: CancellationException) {
+             throw e
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/ModelCompactScheduling.kt b/app/src/main/java/com/newoether/agora/viewmodel/ModelCompactScheduling.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/viewmodel/ModelCompactScheduling.kt
+@@ -0,0 +1,71 @@
++package com.newoether.agora.viewmodel
++
++import com.newoether.agora.automation.ConversationExecutionCoordinator
++import com.newoether.agora.data.repository.ConversationRepository
++import com.newoether.agora.data.repository.appendModelContextCompact
++import com.newoether.agora.util.Constants
++import kotlinx.coroutines.CoroutineStart
++import kotlinx.coroutines.launch
++import java.util.UUID
++
++/**
++ * Commits a model-written Compact boundary and continues standard generation from it.
++ *
++ * No Compact Run is generated: the boundary node is already terminal, so the only work is the
++ * durable graph commit followed by an ordinary continuation Run from the new Compact message.
++ */
++internal fun scheduleModelCompactContinuation(
++    request: ModelCompactContinuationRequest,
++    state: ConversationGenerationState,
++    executionCoordinator: ConversationExecutionCoordinator,
++    conversations: ConversationRepository,
++    continuationLauncher: StandardGenerationContinuationLauncher,
++) {
++    val guidanceClaimRevision = state.guidanceClaimRevision()
++    val originOwnerToken = request.generationRequest.uiToken
++    state.retainRunHandoff(originOwnerToken)
++    // The current Assistant must release first. Suppress exactly that release's ordinary queue
++    // drain so the already-committed Compact boundary owns the next standard slot.
++    state.deferNextQueueDrain()
++    state.scope.launch(start = CoroutineStart.UNDISPATCHED) {
++        try {
++            executionCoordinator.withGenerationAdmission(state.conversationId) {
++                state.awaitSendAvailable()
++                val compactMessageId = conversations.appendModelContextCompact(
++                    parentMessageId = request.parentMessageId,
++                    summary = request.summary,
++                    modelName = request.generationRequest.snapshot.selectedModelId,
++                    messageId = Constants.COMPACT_MSG_PREFIX + UUID.randomUUID().toString(),
++                    runId = UUID.randomUUID().toString(),
++                ).id
++                // The Compact Run is terminal, so no generation slot is held by the commit.
++                state.awaitSendAvailable()
++                // Guidance inspection and continuation admission share the ordinary queue boundary.
++                val continuation = launchStandardContinuationAfterGuidance(
++                    state = state,
++                    guidanceClaimRevision = guidanceClaimRevision,
++                    handoffOwnerToken = null,
++                ) {
++                    continuationLauncher.launch(
++                        request = StandardGenerationContinuationRequest(
++                            conversationId = request.generationRequest.conversationId,
++                            parentMessageId = compactMessageId,
++                            snapshot = request.generationRequest.snapshot,
++                            touchConversationOnAdmission = false,
++                        ),
++                        state = state,
++                    )
++                }
++                if (continuation == null) {
++                    // Guidance arrived at the boundary and the suppressed drain of the origin Run
++                    // was already consumed, so re-request the drain that now owes the slot.
++                    if (!state.generating.value) state.onQueueDrainRequested?.invoke(state)
++                } else {
++                    continuation.job.join()
++                }
++            }
++        } finally {
++            state.finishRunHandoff(originOwnerToken)
++        }
++    }
++}

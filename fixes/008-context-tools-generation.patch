@@ -1,0 +1,166 @@
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationManager.kt
+@@ -173,6 +173,7 @@
+         var endedAtGuidanceBoundary = false
+         var endedForFollowUp = false
+         var followUpParentMessageId: String? = null
++        var followUpModelCompactSummary: String? = null
+         val output = GenerationOutputAccumulator(toolExecutor, config.providerName)
+         var parentId: String? = null
+         var modelRunSequence = -1L
+@@ -197,6 +198,14 @@
+         fun projectOutput(message: ChatMessage): ChatMessage =
+             message.withBoundedOutputTextTransform(callbacks.transformFinalText)
+ 
++        // Context tools answer from the exact path the last Provider request was built from and
++        // store their state in this Run only. runCtx carries that control into tool definitions
++        // and tool execution without becoming part of the admitted conversation settings.
++        val runContextTools = RunContextToolBridge(config, ctx) {
++            contextAccounting.resolvedFixedContextTokenCost(config, ctx)
++        }
++        val runCtx = ctx.copy(contextToolControl = runContextTools.control)
++
+         fun adoptIncompleteTranscriptionSnapshot() {
+             transcriptionExecution.incompleteSnapshot()?.let { snapshot ->
+                 output.totalText.clear()
+@@ -234,9 +243,7 @@
+             foregroundLeaseAcquired = acquireGenerationForegroundLease(
+                 managedExternally = ctx.foregroundServiceManagedExternally,
+                 acquire = {
+-                    withContext(Dispatchers.Main) {
+-                        AgoraForegroundService.acquire(app, modelMessageId, conversationId)
+-                    }
++                    withContext(Dispatchers.Main) { AgoraForegroundService.acquire(app, modelMessageId, conversationId) }
+                 },
+             )
+ 
+@@ -258,9 +265,7 @@
+                     checkpoints.persist(projected, forceCheckpoint)
+                 },
+             )
+-            if (transcription.segments.isNotEmpty()) {
+-                output.toolOverlay.prependAll(transcription.segments)
+-            }
++            if (transcription.segments.isNotEmpty()) output.toolOverlay.prependAll(transcription.segments)
+             if (transcription.error != null) {
+                 output.generationErrorMessage = transcription.error
+                 output.currentStatus = MessageStatus.ERROR
+@@ -272,13 +277,11 @@
+                     parentId = parentId,
+                     conversationId = conversationId,
+                     config = config,
+-                    context = ctx,
++                    context = runCtx,
+                 ),
+             )
+-            requestTrace?.mark(
+-                "api_path_ready",
+-                "messages=${currentPath.size} tools=${rawProviderConfig.tools.orEmpty().size}",
+-            )
++            runContextTools.livePath = currentPath
++            requestTrace?.mark("api_path_ready", "messages=${currentPath.size} tools=${rawProviderConfig.tools.orEmpty().size}")
+             val providerConfig = rawProviderConfig
+             // The API-only invocation is part of the raw path so tool continuations (refused
+             // rounds of a Preserve-Context Compact) keep it before their tool rows.
+@@ -347,7 +350,7 @@
+                     request = AuthorizedToolBatchRequest(
+                         effect = batchEffect,
+                         calls = calls,
+-                        context = ctx,
++                        context = runCtx,
+                         conversationId = conversationId,
+                         authorizedToolNames = providerConfig.tools.orEmpty()
+                             .mapTo(linkedSetOf()) { it.function.name },
+@@ -355,10 +358,7 @@
+                         // file_view_image results reuse this generation's transcription flow when
+                         // image transcription is enabled for the current model.
+                         toolImageTranscriber =
+-                            if (
+-                                ctx.imageTranscriptionEnabled &&
+-                                ctx.transcriptionModelId.isNotBlank()
+-                            ) {
++                            if (ctx.imageTranscriptionEnabled && ctx.transcriptionModelId.isNotBlank()) {
+                                 { image, onProgress ->
+                                     transcriptionManager.describeImageWithProgress(
+                                         image = image,
+@@ -371,9 +371,7 @@
+                                         onProgress = onProgress,
+                                     )
+                                 }
+-                            } else {
+-                                null
+-                            },
++                            } else null,
+                     ),
+                     overlay = output.toolOverlay,
+                     callbacks = ToolBatchProgressCallbacks(
+@@ -401,12 +399,9 @@
+                 val providerRequestIndex = providerRequestOrdinal++
+                 val providerRequestTrace = if (providerRequestIndex == 0) {
+                     requestTrace
+-                } else {
+-                    requestTrace?.child(
+-                        requestKind = "tool_continuation",
+-                        requestIdSuffix = "provider-$providerRequestIndex",
+-                    )
+-                }
++                } else requestTrace?.child(
++                    requestKind = "tool_continuation", requestIdSuffix = "provider-$providerRequestIndex",
++                )
+                 val proposedIdentity = RunEffectIdentity(
+                     conversationId = conversationId,
+                     ownerToken = ownerToken,
+@@ -584,11 +579,16 @@
+                     toolCallDataList = emptyList()
+                     if (toolRound >= MAX_REFUSED_TOOL_ROUNDS) break
+                 } else {
+-                toolExecutor.acknowledgeCommittedShellJobs(tcds, ctx)
+-                val boundaryDecision = callbacks.onToolRoundPersisted()
+-                if (boundaryDecision is ToolRoundBoundaryDecision.CompleteForFollowUp) {
++                toolExecutor.acknowledgeCommittedShellJobs(tcds, runCtx)
++                // A model-requested context clear ends this Run after the round is durable; the
++                // successor Run replaces the history with the summary this one wrote.
++                val followUp = resolveToolRoundFollowUp(
++                    if (!rejectToolCalls) runContextTools.control.takePendingClear() else null,
++                ) { callbacks.onToolRoundPersisted() }
++                if (followUp != null) {
+                     endedForFollowUp = true
+                     followUpParentMessageId = round.lastResultId
++                    followUpModelCompactSummary = followUp.modelCompactSummary
+                 }
+                 val boundaryParentId = round.lastResultId
+                 toolPath = apiPathBuilder.build(
+@@ -596,9 +596,10 @@
+                         parentId = boundaryParentId,
+                         conversationId = conversationId,
+                         config = config,
+-                        context = ctx,
++                        context = runCtx,
+                     ),
+                 ).messages
++                runContextTools.livePath = toolPath
+ 
+                 toolCallData = null
+                 toolCallDataList = emptyList()
+@@ -779,9 +780,7 @@
+                     text = terminalOutputText,
+                     notificationText = if (output.currentStatus == MessageStatus.ERROR) {
+                         output.generationErrorMessage.orEmpty()
+-                    } else {
+-                        terminalOutputText
+-                    },
++                    } else terminalOutputText,
+                     conversationId = conversationId,
+                     modelMessageId = modelMessageId,
+                     foregroundLeaseAcquired = foregroundLeaseAcquired,
+@@ -792,8 +791,6 @@
+                 callbacks = callbacks.completionEffectsCallbacks(onMessagePersisted),
+             )
+         }
+-        GenerationExecutionResult(
+-            followUpParentMessageId = followUpParentMessageId,
+-        )
++        GenerationExecutionResult(followUpParentMessageId, followUpModelCompactSummary)
+     }
+ }

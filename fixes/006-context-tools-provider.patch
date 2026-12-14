@@ -1,0 +1,161 @@
+diff --git a/app/src/main/java/com/newoether/agora/tool/ContextToolProvider.kt b/app/src/main/java/com/newoether/agora/tool/ContextToolProvider.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/tool/ContextToolProvider.kt
+@@ -0,0 +1,156 @@
++package com.newoether.agora.tool
++
++import com.newoether.agora.api.ToolDefinition
++import com.newoether.agora.api.ToolFunction
++import com.newoether.agora.api.ToolParameters
++import com.newoether.agora.api.ToolProperty
++import com.newoether.agora.viewmodel.ContextToolControl
++import com.newoether.agora.viewmodel.ContextToolOutcome
++import com.newoether.agora.viewmodel.ContextToolStatus
++import com.newoether.agora.viewmodel.GenerationContext
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.JsonNull
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.JsonPrimitive
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.contentOrNull
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.put
++
++/**
++ * Context-window self-management exposed to the model itself.
++ *
++ * The provider owns no state: every call is delegated to the per-Run [ContextToolControl], so the
++ * Run alone decides when the history may actually be replaced by the model's handoff summary.
++ */
++class ContextToolProvider : ToolProvider {
++    override fun handles(name: String) = BuiltInToolNames.canonical(name) in CONTEXT_TOOL_NAMES
++
++    override fun definitions(ctx: GenerationContext): List<ToolDefinition> {
++        if (!ctx.contextToolsEnabled || ctx.conversationId.isNullOrBlank()) return emptyList()
++        return listOf(
++            ToolDefinition(function = ToolFunction(
++                name = "context_status",
++                description = "Report how much of this model's context window is already used. " +
++                    "Returns the context limit, the estimated tokens occupied by the system prompt, " +
++                    "tool definitions and conversation history, the used percentage, the number of " +
++                    "logical messages in context, and whether a context summary already exists. " +
++                    "Call it when a long conversation may be running out of room.",
++                parameters = ToolParameters(properties = emptyMap()),
++            )),
++            ToolDefinition(function = ToolFunction(
++                name = "compress_context",
++                description = "Save a detailed handoff summary of this conversation for a later " +
++                    "clear_context call. Write for a fresh reader who never saw the earlier " +
++                    "messages: current goals, decisions and their reasons, established facts, " +
++                    "important file paths and identifiers, results already obtained, and open " +
++                    "tasks. This call does not shorten the conversation; it only stores the summary.",
++                parameters = ToolParameters(
++                    properties = mapOf("summary" to ToolProperty(
++                        type = "string",
++                        description = "Complete handoff summary of the conversation so far " +
++                            "(nonblank, at most 20000 characters).",
++                    )),
++                    required = listOf("summary"),
++                ),
++            )),
++            ToolDefinition(function = ToolFunction(
++                name = "clear_context",
++                description = "Replace the conversation history with a handoff summary once the " +
++                    "current tool round finishes; work then continues from that summary alone. " +
++                    "Pass summary to use a new text, or omit it to use the summary saved by " +
++                    "compress_context in this turn. Everything the summary omits is lost, so it " +
++                    "must contain all goals, decisions, facts, paths, identifiers and open tasks.",
++                parameters = ToolParameters(
++                    properties = mapOf("summary" to ToolProperty(
++                        type = "string",
++                        description = "Optional handoff summary; omit it to use the summary " +
++                            "already saved by compress_context.",
++                    )),
++                ),
++            )),
++        )
++    }
++
++    override suspend fun execute(name: String, arguments: String, ctx: GenerationContext): String =
++        executeOneShotResult(name, arguments, ctx).text
++
++    override suspend fun executeOneShotResult(
++        name: String,
++        arguments: String,
++        ctx: GenerationContext,
++    ): ToolExecutionResult {
++        val canonical = BuiltInToolNames.canonical(name)
++        if (canonical !in CONTEXT_TOOL_NAMES) {
++            return ToolExecutionResult(text = "Unknown context tool: $name", isError = true)
++        }
++        val control = ctx.contextToolControl ?: return ToolExecutionResult(
++            text = "Context tools are unavailable for this generation.",
++            isError = true,
++        )
++        val args = runCatching {
++            Json.parseToJsonElement(arguments.ifBlank { "{}" }).jsonObject
++        }.getOrNull() ?: return ToolExecutionResult(
++            text = "Invalid arguments for $canonical: expected a JSON object.",
++            isError = true,
++        )
++        return when (canonical) {
++            "context_status" -> statusResult(control)
++            "compress_context" -> compressResult(control, args)
++            else -> clearResult(control, args)
++        }
++    }
++
++    private suspend fun statusResult(control: ContextToolControl): ToolExecutionResult {
++        val status = control.status() ?: return ToolExecutionResult(
++            text = "Context status is unavailable for this generation.",
++            isError = true,
++        )
++        val json = statusJson(status)
++        return ToolExecutionResult(text = json, structuredContent = json)
++    }
++
++    private suspend fun compressResult(
++        control: ContextToolControl,
++        args: JsonObject,
++    ): ToolExecutionResult {
++        val summary = (args["summary"] as? JsonPrimitive)?.contentOrNull
++            ?: return ToolExecutionResult(
++                text = "Invalid arguments for compress_context: summary must be a non-empty string.",
++                isError = true,
++            )
++        return control.compress(summary).toToolResult()
++    }
++
++    private suspend fun clearResult(
++        control: ContextToolControl,
++        args: JsonObject,
++    ): ToolExecutionResult {
++        val element = args["summary"]
++        if (element != null && element !is JsonPrimitive) {
++            return ToolExecutionResult(
++                text = "Invalid arguments for clear_context: summary must be a string.",
++                isError = true,
++            )
++        }
++        return control.clear((element as? JsonPrimitive)?.contentOrNull).toToolResult()
++    }
++
++    private fun ContextToolOutcome.toToolResult(): ToolExecutionResult = when (this) {
++        is ContextToolOutcome.Ok -> ToolExecutionResult(text = message)
++        is ContextToolOutcome.Rejected -> ToolExecutionResult(text = message, isError = true)
++    }
++
++    private fun statusJson(status: ContextToolStatus): String = buildJsonObject {
++        put("model_id", status.modelId?.let { JsonPrimitive(it) } ?: JsonNull)
++        put("context_limit_tokens", status.contextLimitTokens)
++        put("estimated_tokens_used", status.estimatedTokensUsed)
++        put("percent_used", status.percentUsed)
++        put("messages_in_context", status.messagesInContext)
++        put("has_context_summary", status.hasContextSummary)
++    }.toString()
++
++    private companion object {
++        val CONTEXT_TOOL_NAMES = setOf("context_status", "compress_context", "clear_context")
++    }
++}

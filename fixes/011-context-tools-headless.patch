@@ -1,0 +1,146 @@
+diff --git a/app/src/main/java/com/newoether/agora/automation/TaskExecutionEngine.kt b/app/src/main/java/com/newoether/agora/automation/TaskExecutionEngine.kt
+--- a/app/src/main/java/com/newoether/agora/automation/TaskExecutionEngine.kt
++++ b/app/src/main/java/com/newoether/agora/automation/TaskExecutionEngine.kt
+@@ -601,6 +601,7 @@
+                         ),
+                         parentMessageId = boundaryParentId,
+                         config = automaticCompactConfig,
++                        modelSummary = generationResult.modelCompactSummary,
+                     ),
+                     state = generationState,
+                 )
+diff --git a/app/src/main/java/com/newoether/agora/automation/TaskGenerationTransitions.kt b/app/src/main/java/com/newoether/agora/automation/TaskGenerationTransitions.kt
+--- a/app/src/main/java/com/newoether/agora/automation/TaskGenerationTransitions.kt
++++ b/app/src/main/java/com/newoether/agora/automation/TaskGenerationTransitions.kt
+@@ -2,9 +2,11 @@
+ 
+ import android.content.Context
+ import com.newoether.agora.data.repository.ConversationRepository
++import com.newoether.agora.data.repository.appendModelContextCompact
+ import com.newoether.agora.model.ChatMessage
+ import com.newoether.agora.model.MessageStatus
+ import com.newoether.agora.model.RunEffect
++import com.newoether.agora.util.Constants
+ import com.newoether.agora.viewmodel.AutomaticCompactContinuationRequest
+ import com.newoether.agora.viewmodel.BoundRunGenerationLauncher
+ import com.newoether.agora.viewmodel.ContextCompactor
+@@ -21,6 +23,7 @@
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.NonCancellable
+ import kotlinx.coroutines.withContext
++import java.util.UUID
+ import java.util.concurrent.atomic.AtomicReference
+ 
+ internal suspend fun GenerationFinalizer.settleTaskStopEffect(
+@@ -81,6 +84,21 @@
+                 "A standard generation produced overlapping continuation requests"
+             }
+         },
++        onModelCompactContinuation = { modelRequest, generationState ->
++            generationState.retainRunHandoff(modelRequest.generationRequest.uiToken)
++            generationState.deferNextQueueDrain()
++            // The summary is already written: this boundary needs no Compact Run, but it still
++            // hands the same request shape back to the loop below.
++            val autoRequest = AutomaticCompactContinuationRequest(
++                generationRequest = modelRequest.generationRequest,
++                parentMessageId = modelRequest.parentMessageId,
++                config = initialRequest.config,
++                modelSummary = modelRequest.summary,
++            )
++            check(pendingRequest.compareAndSet(null, autoRequest)) {
++                "A standard generation produced overlapping continuation requests"
++            }
++        },
+     )
+ 
+     var originOwnerToken = initialRequest.generationRequest.uiToken
+@@ -91,42 +109,59 @@
+             val current = request
+             originOwnerToken = current.generationRequest.uiToken
+             val guidanceClaimRevision = state.guidanceClaimRevision()
+-            val compactLaunch = startAutomaticStandard(
+-                conversationId = current.generationRequest.conversationId,
+-                contextLimit = current.generationRequest.snapshot.config.maxContextWindow,
+-                config = current.config,
+-                state = state,
+-                // The Task run already holds this conversation's automation lease.
+-                alreadyHoldsConversationLock = true,
+-                continuesAfterSuccess = true,
+-            ) ?: return StandardCompactContinuationResult(lastModelMessageId, aborted = true)
+-            try {
+-                compactLaunch.job.join()
+-                state.awaitGenerationSettled(compactLaunch.uiToken)
+-            } catch (cancelled: CancellationException) {
+-                withContext(NonCancellable) {
+-                    compactLaunch.job.cancel(cancelled)
++            val modelSummary = current.modelSummary
++            val compactMessageId: String
++            var compactToken: Long? = null
++            if (!modelSummary.isNullOrBlank()) {
++                // The model wrote the summary itself: commit it as the Compact boundary node instead
++                // of spending another provider Run on a second Compact generation.
++                compactMessageId = convRepo.appendModelContextCompact(
++                    parentMessageId = current.parentMessageId,
++                    summary = modelSummary,
++                    modelName = current.generationRequest.snapshot.selectedModelId,
++                    messageId = Constants.COMPACT_MSG_PREFIX + UUID.randomUUID().toString(),
++                    runId = UUID.randomUUID().toString(),
++                ).id
++            } else {
++                val compactLaunch = startAutomaticStandard(
++                    conversationId = current.generationRequest.conversationId,
++                    contextLimit = current.generationRequest.snapshot.config.maxContextWindow,
++                    config = current.config,
++                    state = state,
++                    // The Task run already holds this conversation's automation lease.
++                    alreadyHoldsConversationLock = true,
++                    continuesAfterSuccess = true,
++                ) ?: return StandardCompactContinuationResult(lastModelMessageId, aborted = true)
++                try {
+                     compactLaunch.job.join()
++                    state.awaitGenerationSettled(compactLaunch.uiToken)
++                } catch (cancelled: CancellationException) {
++                    withContext(NonCancellable) {
++                        compactLaunch.job.cancel(cancelled)
++                        compactLaunch.job.join()
++                    }
++                    state.finishRunHandoff(compactLaunch.uiToken)
++                    throw cancelled
+                 }
+-                state.finishRunHandoff(compactLaunch.uiToken)
+-                throw cancelled
+-            }
+-            val launch = try {
+                 val compactStatus = convRepo.getMessage(compactLaunch.messageId)?.status
+                 if (!automaticCompactAllowsHandoff(compactStatus)) {
+                     state.finishRunHandoff(compactLaunch.uiToken)
+                     return StandardCompactContinuationResult(lastModelMessageId, aborted = true)
+                 }
++                compactMessageId = compactLaunch.messageId
++                compactToken = compactLaunch.uiToken
++            }
++            val launch = try {
+                 launchStandardContinuationAfterGuidance(
+                     state = state,
+                     guidanceClaimRevision = guidanceClaimRevision,
+-                    handoffOwnerToken = compactLaunch.uiToken,
++                    handoffOwnerToken = compactToken,
+                 ) {
+                     pendingRequest.set(null)
+                     continuationLauncher.launch(
+                         request = StandardGenerationContinuationRequest(
+                             conversationId = current.generationRequest.conversationId,
+-                            parentMessageId = compactLaunch.messageId,
++                            parentMessageId = compactMessageId,
+                             snapshot = current.generationRequest.snapshot,
+                             alreadyHoldsConversationLock = true,
+                             touchConversationOnAdmission = false,
+@@ -135,7 +170,7 @@
+                     )
+                 }
+             } catch (error: Exception) {
+-                state.finishRunHandoff(compactLaunch.uiToken)
++                state.finishRunHandoff(compactToken)
+                 throw error
+             } ?: return StandardCompactContinuationResult(lastModelMessageId)
+             try {
