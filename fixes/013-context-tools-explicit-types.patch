@@ -1,0 +1,21 @@
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt b/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
+@@ -95,7 +95,7 @@
+             generationManagerProvider().showTerminalNotification(text, conversationId, status)
+         },
+     )
+-    private val boundRunGenerationLauncher = BoundRunGenerationLauncher(
++    private val boundRunGenerationLauncher: BoundRunGenerationLauncher = BoundRunGenerationLauncher(
+         conversations = convRepo,
+         generationManagerProvider = generationManagerProvider,
+         automaticCompactNeeded = contextCompactor::automaticNeeded,
+@@ -105,7 +105,7 @@
+         onAutomaticCompactContinuation = ::scheduleAutomaticCompactContinuation,
+         onModelCompactContinuation = ::handleModelCompactContinuation,
+     )
+-    private val standardContinuationLauncher = StandardGenerationContinuationLauncher(
++    private val standardContinuationLauncher: StandardGenerationContinuationLauncher = StandardGenerationContinuationLauncher(
+         conversations = convRepo,
+         executionCoordinator = executionCoordinator,
+         terminalSettlement = terminalSettlement,
