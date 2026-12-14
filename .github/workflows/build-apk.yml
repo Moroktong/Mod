@@ -57,7 +57,8 @@ jobs:
             git apply -p1 --verbose "$f"
           done
           # GPL: a modified build must not imply it is official.
-          sed -i 's|<string name="app_name">Agora</string>|<string name="app_name">Agora RS</string>|' \
+          sed -i -e 's|<string name="app_name">Agora</string>|<string name="app_name">Agora RS Mod</string>|' \
+            -e 's|<string name="app_name">Agora RS</string>|<string name="app_name">Agora RS Mod</string>|' \
             app/src/main/res/values/strings.xml app/src/main/res/values-*/strings.xml
           git status --short
 
@@ -101,15 +102,15 @@ jobs:
         run: |
           apk=$(find src/app/build/outputs/apk/fdroid/release -name '*.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" "agora-rs-${{ github.run_number }}.apk"
+          cp "$apk" "agora-rs-mod-${{ github.run_number }}.apk"
           curl -fL -o upstream.tar.gz \
             "https://github.com/newo-ether/Agora/archive/911da39204ec1656cf90fc12f6a2ccd071dcef8c.tar.gz"
           tar -czf source.tar.gz upstream.tar.gz recipe/recursive-subagents.patch.b64 recipe/fixes
           gh release create "build-${{ github.run_number }}" \
-            "agora-rs-${{ github.run_number }}.apk" source.tar.gz \
+            "agora-rs-mod-${{ github.run_number }}.apk" source.tar.gz \
             --repo "${{ github.repository }}" \
-            --title "Agora RS (unofficial) build ${{ github.run_number }}" \
-            --notes "Unofficial build of Agora (github.com/newo-ether/Agora) at commit 911da39, GPL-3.0. Changes: recursive-subagents.patch + fixes/. Not affiliated with or endorsed by the Agora project. applicationId: com.newoether.agora.rs"
+            --title "Agora RS Mod (unofficial) build ${{ github.run_number }}" \
+            --notes "Unofficial personal AI-built modification of Agora (github.com/newo-ether/Agora) at commit 911da39, GPL-3.0. Changes: recursive-subagents.patch + fixes/ (recursive subagents and model-driven context tools: context_status, compress_context, clear_context). Not affiliated with or endorsed by the Agora project. applicationId: com.newoether.agora.rs.mod (installs alongside Agora RS)"
 
       - name: Publish diagnostics on failure
         if: failure()
