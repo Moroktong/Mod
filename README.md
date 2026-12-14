@@ -22,7 +22,7 @@ Subagents can delegate further, with a configurable nesting depth (`recursive-su
 - Max nesting depth setting for subagent delegation.
 - Nested (level 2, 3, ...) subagents are shown in the capsule row and can be opened; previously only direct children were visible (`fixes/002-nested-capsules.patch`, issue #1).
 
-### 2. Model-driven context compression (in development)
+### 2. Model-driven context compression (implemented, build 12)
 
 Agora already compacts context with a separate model call (manual or automatic). The modification gives the model itself control over its context through tools:
 
@@ -30,7 +30,7 @@ Agora already compacts context with a separate model call (manual or automatic).
 - `compress_context(summary)` — the model writes its own handoff summary (goals, decisions, facts, paths, identifiers, open tasks). It does not change history yet.
 - `clear_context(summary?)` — replaces the conversation history with the model's summary; work continues in a fresh run from that summary.
 
-Compaction stays non-destructive: the old messages remain in the database; only the provider-visible context starts from the summary boundary.
+Compaction stays non-destructive: the old messages remain in the database; only the provider-visible context starts from the summary boundary. Works in chats, Tasks/Loops and subagents.
 
 ## Build
 
