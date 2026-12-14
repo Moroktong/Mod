@@ -1,0 +1,100 @@
+name: build-apk
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'recursive-subagents.patch.b64'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout upstream Agora
+        uses: actions/checkout@v4
+        with:
+          repository: newo-ether/Agora
+          ref: 911da39204ec1656cf90fc12f6a2ccd071dcef8c
+          submodules: recursive
+          path: src
+          fetch-depth: 1
+
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+        with:
+          path: recipe
+
+      - name: Decode and verify patch
+        run: |
+          base64 -d recipe/recursive-subagents.patch.b64 | gunzip > /tmp/rs.patch
+          echo "7982fe5fc4eb7231d6972455d0fe2881087f50dc543d5a05c657983ce1172df8  /tmp/rs.patch" | sha256sum -c -
+
+      - name: Apply recursive-subagents patch
+        run: |
+          cd src
+          git apply -p2 --verbose /tmp/rs.patch
+          git status --short
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools ndk;28.2.13676358"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch sherpa-onnx AAR
+        working-directory: src
+        run: bash ./.github/fetch-sherpa-aar.sh
+
+      - name: Build PRoot runtime
+        working-directory: src
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          chmod +x ./build-proot.sh
+          ./build-proot.sh
+
+      - name: Build F-Droid Release APK
+        working-directory: src
+        run: |
+          chmod +x ./gradlew
+          set -o pipefail
+          ./gradlew assembleFdroidRelease --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Publish APK to Releases
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(find src/app/build/outputs/apk/fdroid/release -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" "agora-rs-${{ github.run_number }}.apk"
+          gh release create "build-${{ github.run_number }}" "agora-rs-${{ github.run_number }}.apk" \
+            --repo "${{ github.repository }}" \
+            --title "Agora RS build ${{ github.run_number }}" \
+            --notes "Recursive subagents. applicationId: com.newoether.agora.rs"
+
+      - name: Commit build log on failure
+        if: failure()
+        working-directory: recipe
+        run: |
+          mkdir -p logs
+          cp "$GITHUB_WORKSPACE/build.log" logs/build.log 2>/dev/null || echo "no build log" > logs/build.log
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add logs/build.log
+          git commit -m "ci: build log for run ${{ github.run_number }}" || true
+          git push || true
