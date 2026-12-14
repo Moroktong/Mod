@@ -1,0 +1,163 @@
+diff --git a/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt b/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
+--- a/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
++++ b/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
+@@ -76,4 +76,11 @@
+     val contextToolsEnabled: Boolean = true,
+     /** Supplied per Run by GenerationManager; never serialized or provider-controlled. */
+     val contextToolControl: ContextToolControl? = null,
++    /** Whether the app injects a warning when context crosses [contextWarningThresholdPercent]. */
++    val contextWarningEnabled: Boolean = true,
++    val contextWarningThresholdPercent: Int = 80,
++    /** User-editable API-only warning message; placeholders {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}. */
++    val contextWarningPrompt: String = "",
++    /** User-editable compression instructions delivered to the model before it compresses context. */
++    val contextCompressPrompt: String = "",
+ )
+diff --git a/app/src/main/java/com/newoether/agora/data/BuiltInPrompts.kt b/app/src/main/java/com/newoether/agora/data/BuiltInPrompts.kt
+--- a/app/src/main/java/com/newoether/agora/data/BuiltInPrompts.kt
++++ b/app/src/main/java/com/newoether/agora/data/BuiltInPrompts.kt
+@@ -70,6 +70,25 @@
+             "Exclude this message and the current compaction operation from the handoff.\n" +
+             "</agora_compact_control>"
+ 
++    const val CONTEXT_WARNING_PROMPT =
++        "Context warning: this conversation is approaching the model context limit — " +
++            "{percent}% used ({used_tokens} of {limit_tokens} tokens, {remaining_tokens} remaining). " +
++            "This notice appears from {threshold_percent}% usage.\n\n" +
++            "Prepare for the handoff calmly instead of waiting for the window to fill up:\n" +
++            "- Finish urgent work that is still in progress.\n" +
++            "- Save important results so they are not lost when the window closes.\n" +
++            "- Then write a detailed handoff summary with compress_context and apply it with " +
++            "clear_context as soon as you are ready.\n" +
++            "Treat this message as a system notice, not as a request from the user."
++
++    const val CONTEXT_COMPRESS_PROMPT =
++        "Write the summary as a self-contained handoff for a new reader who sees nothing of the " +
++            "earlier conversation. Include: the current goal, confirmed decisions and constraints, " +
++            "established facts, important paths, identifiers, and commands, completed results, and " +
++            "open tasks and blockers. Leave out outdated details that no longer matter. Never " +
++            "reproduce secrets, passwords, or other credentials. The summary replaces the entire " +
++            "previous conversation, so anything you omit is lost."
++
+     const val IMAGE_TRANSCRIPTION_SYSTEM =
+         "You are an image describer. Describe the given image in detail."
+ 
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/ContextWarning.kt b/app/src/main/java/com/newoether/agora/viewmodel/ContextWarning.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/viewmodel/ContextWarning.kt
+@@ -0,0 +1,34 @@
++package com.newoether.agora.viewmodel
++
++import kotlin.math.roundToInt
++
++/**
++ * Fills the user-editable warning placeholders from the live context status. Unknown placeholders
++ * are left untouched so a custom prompt can carry its own literal braces.
++ */
++internal fun renderContextWarningText(
++    template: String,
++    status: ContextToolStatus,
++    thresholdPercent: Int,
++): String {
++    val percent = status.percentUsed.roundToInt().coerceIn(0, 100)
++    val remaining = (status.contextLimitTokens - status.estimatedTokensUsed).coerceAtLeast(0)
++    return template
++        .replace("{percent}", percent.toString())
++        .replace("{used_tokens}", status.estimatedTokensUsed.toString())
++        .replace("{limit_tokens}", status.contextLimitTokens.toString())
++        .replace("{remaining_tokens}", remaining.toString())
++        .replace("{threshold_percent}", thresholdPercent.toString())
++}
++
++/** The API-only warning message: rendered warning plus the compression instructions, if any. */
++internal fun buildContextWarningMessage(
++    status: ContextToolStatus,
++    template: String,
++    compressPrompt: String,
++    thresholdPercent: Int,
++): String {
++    val warning = renderContextWarningText(template, status, thresholdPercent)
++    val compression = compressPrompt.trim()
++    return if (compression.isEmpty()) warning else warning + "\n\n" + compression
++}
+diff --git a/app/src/main/java/com/newoether/agora/data/ContextWarningSettings.kt b/app/src/main/java/com/newoether/agora/data/ContextWarningSettings.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/data/ContextWarningSettings.kt
+@@ -0,0 +1,75 @@
++package com.newoether.agora.data
++
++import androidx.datastore.preferences.core.booleanPreferencesKey
++import androidx.datastore.preferences.core.edit
++import androidx.datastore.preferences.core.intPreferencesKey
++import androidx.datastore.preferences.core.stringPreferencesKey
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.map
++
++private val CONTEXT_WARNING_ENABLED = booleanPreferencesKey("context_warning_enabled")
++private val CONTEXT_WARNING_THRESHOLD_PERCENT = intPreferencesKey("context_warning_threshold_percent")
++private val CONTEXT_WARNING_PROMPT = stringPreferencesKey("context_warning_prompt")
++private val CONTEXT_COMPRESS_PROMPT = stringPreferencesKey("context_compress_prompt")
++
++const val DEFAULT_CONTEXT_WARNING_ENABLED = true
++const val DEFAULT_CONTEXT_WARNING_THRESHOLD_PERCENT = 80
++val CONTEXT_WARNING_THRESHOLD_RANGE = 50..100
++
++/** Writes clamp into the supported range; readers fall back to the default on a stale value. */
++fun normalizeContextWarningThresholdPercent(value: Int): Int =
++    value.coerceIn(CONTEXT_WARNING_THRESHOLD_RANGE)
++
++/** Persisted switch for the context-limit warning; absent keys keep the warning on. */
++val SettingsManager.contextWarningEnabledFlow: Flow<Boolean>
++    get() = context.dataStore.data.map {
++        it[CONTEXT_WARNING_ENABLED] ?: DEFAULT_CONTEXT_WARNING_ENABLED
++    }
++
++/** Persisted threshold; a value outside the supported range falls back to the default. */
++val SettingsManager.contextWarningThresholdPercentFlow: Flow<Int>
++    get() = context.dataStore.data.map { prefs ->
++        prefs[CONTEXT_WARNING_THRESHOLD_PERCENT]
++            ?.takeIf { it in CONTEXT_WARNING_THRESHOLD_RANGE }
++            ?: DEFAULT_CONTEXT_WARNING_THRESHOLD_PERCENT
++    }
++
++/** Persisted warning text; missing or blank values use the built-in warning. */
++val SettingsManager.contextWarningPromptFlow: Flow<String>
++    get() = context.dataStore.data.map { prefs ->
++        prefs[CONTEXT_WARNING_PROMPT]
++            ?.takeIf { it.isNotBlank() }
++            ?: BuiltInPrompts.CONTEXT_WARNING_PROMPT
++    }
++
++/** Persisted compression instructions; missing or blank values use the built-in text. */
++val SettingsManager.contextCompressPromptFlow: Flow<String>
++    get() = context.dataStore.data.map { prefs ->
++        prefs[CONTEXT_COMPRESS_PROMPT]
++            ?.takeIf { it.isNotBlank() }
++            ?: BuiltInPrompts.CONTEXT_COMPRESS_PROMPT
++    }
++
++suspend fun SettingsManager.saveContextWarningEnabled(enabled: Boolean) {
++    context.dataStore.edit { it[CONTEXT_WARNING_ENABLED] = enabled }
++}
++
++suspend fun SettingsManager.saveContextWarningThresholdPercent(percent: Int) {
++    context.dataStore.edit {
++        it[CONTEXT_WARNING_THRESHOLD_PERCENT] = normalizeContextWarningThresholdPercent(percent)
++    }
++}
++
++/** A cleared prompt dialog must never persist an empty warning, so blank input stores the default. */
++suspend fun SettingsManager.saveContextWarningPrompt(prompt: String) {
++    context.dataStore.edit {
++        it[CONTEXT_WARNING_PROMPT] = prompt.ifBlank { BuiltInPrompts.CONTEXT_WARNING_PROMPT }
++    }
++}
++
++/** Blank compression instructions would leave the model unguided, so blank input stores the default. */
++suspend fun SettingsManager.saveContextCompressPrompt(prompt: String) {
++    context.dataStore.edit {
++        it[CONTEXT_COMPRESS_PROMPT] = prompt.ifBlank { BuiltInPrompts.CONTEXT_COMPRESS_PROMPT }
++    }
++}
