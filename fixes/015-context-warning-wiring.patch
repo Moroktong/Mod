@@ -1,0 +1,156 @@
+diff --git a/app/src/main/java/com/newoether/agora/data/repository/ContextWarningSettings.kt b/app/src/main/java/com/newoether/agora/data/repository/ContextWarningSettings.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/data/repository/ContextWarningSettings.kt
+@@ -0,0 +1,77 @@
++package com.newoether.agora.data.repository
++
++import com.newoether.agora.data.BuiltInPrompts
++import com.newoether.agora.data.DEFAULT_CONTEXT_WARNING_ENABLED
++import com.newoether.agora.data.DEFAULT_CONTEXT_WARNING_THRESHOLD_PERCENT
++import com.newoether.agora.data.contextCompressPromptFlow
++import com.newoether.agora.data.contextWarningEnabledFlow
++import com.newoether.agora.data.contextWarningPromptFlow
++import com.newoether.agora.data.contextWarningThresholdPercentFlow
++import com.newoether.agora.data.saveContextCompressPrompt
++import com.newoether.agora.data.saveContextWarningEnabled
++import com.newoether.agora.data.saveContextWarningPrompt
++import com.newoether.agora.data.saveContextWarningThresholdPercent
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.launch
++
++/**
++ * Hot flows of one repository instance. Publication happens exactly once per instance, so the
++ * repository never registers a second collector for the same preference.
++ */
++private class ContextWarningFlows(repo: SettingsRepository) {
++    val enabled = repo.publication.hot(
++        repo.settingsManager.contextWarningEnabledFlow,
++        DEFAULT_CONTEXT_WARNING_ENABLED,
++    )
++    val thresholdPercent = repo.publication.hot(
++        repo.settingsManager.contextWarningThresholdPercentFlow,
++        DEFAULT_CONTEXT_WARNING_THRESHOLD_PERCENT,
++    )
++    val warningPrompt = repo.publication.hot(
++        repo.settingsManager.contextWarningPromptFlow,
++        BuiltInPrompts.CONTEXT_WARNING_PROMPT,
++    )
++    val compressPrompt = repo.publication.hot(
++        repo.settingsManager.contextCompressPromptFlow,
++        BuiltInPrompts.CONTEXT_COMPRESS_PROMPT,
++    )
++}
++
++private val contextWarningFlowsByRepository = java.util.WeakHashMap<SettingsRepository, ContextWarningFlows>()
++
++private fun SettingsRepository.contextWarningFlows(): ContextWarningFlows =
++    synchronized(contextWarningFlowsByRepository) {
++        contextWarningFlowsByRepository.getOrPut(this) { ContextWarningFlows(this) }
++    }
++
++/** Hot, eagerly published view of the context-limit warning switch. */
++val SettingsRepository.contextWarningEnabled: StateFlow<Boolean>
++    get() = contextWarningFlows().enabled
++
++/** Hot, eagerly published view of the warning threshold in percent of the model limit. */
++val SettingsRepository.contextWarningThresholdPercent: StateFlow<Int>
++    get() = contextWarningFlows().thresholdPercent
++
++/** Hot, eagerly published view of the user-editable warning text. */
++val SettingsRepository.contextWarningPrompt: StateFlow<String>
++    get() = contextWarningFlows().warningPrompt
++
++/** Hot, eagerly published view of the user-editable compression instructions. */
++val SettingsRepository.contextCompressPrompt: StateFlow<String>
++    get() = contextWarningFlows().compressPrompt
++
++fun SettingsRepository.setContextWarningEnabled(enabled: Boolean) = scope.launch {
++    settingsManager.saveContextWarningEnabled(enabled)
++}
++
++fun SettingsRepository.setContextWarningThresholdPercent(percent: Int) = scope.launch {
++    settingsManager.saveContextWarningThresholdPercent(percent)
++}
++
++fun SettingsRepository.setContextWarningPrompt(prompt: String) = scope.launch {
++    settingsManager.saveContextWarningPrompt(prompt)
++}
++
++fun SettingsRepository.setContextCompressPrompt(prompt: String) = scope.launch {
++    settingsManager.saveContextCompressPrompt(prompt)
++}
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextToolControl.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextToolControl.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextToolControl.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextToolControl.kt
+@@ -2,6 +2,8 @@
+ 
+ import com.newoether.agora.api.util.contextWindowUsage
+ import com.newoether.agora.api.util.tokens.ContextCostModels
++import com.newoether.agora.data.BuiltInPrompts
++import com.newoether.agora.data.normalizeContextWarningThresholdPercent
+ import com.newoether.agora.model.ChatMessage
+ 
+ /**
+@@ -14,7 +16,7 @@
+  */
+ internal class RunContextToolControl(
+     private val config: GenerationConfig,
+-    @Suppress("UNUSED_PARAMETER") ctx: GenerationContext,
++    private val ctx: GenerationContext,
+     private val pathProvider: () -> List<ChatMessage>,
+     private val fixedTokenCostProvider: suspend () -> Int,
+ ) : ContextToolControl {
+@@ -88,6 +90,25 @@
+             messagesInContext = usage.logicalMessageCount,
+             hasContextSummary = usage.hasCompactBoundary,
+         )
++    }
++
++    /**
++     * Appends the API-only context warning to a request path while the estimated usage is at or
++     * above the configured threshold. [path] is never mutated and the warning is never persisted;
++     * callers keep their own clean path for live context and tool-round bookkeeping.
++     */
++    suspend fun withContextWarning(path: List<ChatMessage>): List<ChatMessage> {
++        if (!ctx.contextToolsEnabled || !ctx.contextWarningEnabled) return path
++        if (config.lowContextModeEnabled || config.rejectToolCalls) return path
++        val status = status() ?: return path
++        val threshold = normalizeContextWarningThresholdPercent(ctx.contextWarningThresholdPercent)
++        val limit = status.contextLimitTokens.coerceAtLeast(1).toLong()
++        if (status.estimatedTokensUsed.toLong() * 100L < threshold.toLong() * limit) return path
++        val template = ctx.contextWarningPrompt.trim().ifEmpty { BuiltInPrompts.CONTEXT_WARNING_PROMPT }
++        val compression = ctx.contextCompressPrompt.trim().ifEmpty { BuiltInPrompts.CONTEXT_COMPRESS_PROMPT }
++        val message = buildContextWarningMessage(status, template, compression, threshold)
++        if (message.isBlank()) return path
++        return path + initialUserMessage(path.lastOrNull(), message)
+     }
+ 
+     private companion object {
+ diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
+@@ -23,6 +23,10 @@
+ import com.newoether.agora.data.local.NewChatPersistEntity
+ import com.newoether.agora.data.repository.ConversationRepository
+ import com.newoether.agora.data.repository.SettingsRepository
++import com.newoether.agora.data.repository.contextCompressPrompt
++import com.newoether.agora.data.repository.contextWarningEnabled
++import com.newoether.agora.data.repository.contextWarningPrompt
++import com.newoether.agora.data.repository.contextWarningThresholdPercent
+ import com.newoether.agora.model.ModelId
+ import com.newoether.agora.model.ModelThinkingCapabilities
+ import com.newoether.agora.model.ContextBudget
+@@ -637,7 +641,11 @@
+             ),
+             transcriptionModelId = resolveTranscriptionModelId(transcriptionModel),
+             transcriptionApiKey = resolveTranscriptionApiKey(transcriptionModel),
+-            transcriptionBaseUrl = resolveTranscriptionBaseUrl(transcriptionModel)
++            transcriptionBaseUrl = resolveTranscriptionBaseUrl(transcriptionModel),
++            contextWarningEnabled = settings.contextWarningEnabled.value,
++            contextWarningThresholdPercent = settings.contextWarningThresholdPercent.value,
++            contextWarningPrompt = settings.contextWarningPrompt.value,
++            contextCompressPrompt = settings.contextCompressPrompt.value,
+         )
+         return Pair(config, genCtx)
+     }
