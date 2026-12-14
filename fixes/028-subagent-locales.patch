@@ -1,0 +1,108 @@
+--- a/app/src/main/res/values/subagent_strings.xml
++++ b/app/src/main/res/values/subagent_strings.xml
+@@ -32,4 +32,6 @@
+         <item quantity="one">%d Subagent</item>
+         <item quantity="other">%d Subagents</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-ar/subagent_strings.xml
++++ b/app/src/main/res/values-ar/subagent_strings.xml
+@@ -38,4 +38,6 @@
+         <item quantity="many">%d وكيلاً فرعياً</item>
+         <item quantity="other">%d وكيل فرعي</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-de/subagent_strings.xml
++++ b/app/src/main/res/values-de/subagent_strings.xml
+@@ -30,4 +30,6 @@
+         <item quantity="one">%d Unteragent</item>
+         <item quantity="other">%d Unteragenten</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-es/subagent_strings.xml
++++ b/app/src/main/res/values-es/subagent_strings.xml
+@@ -30,4 +30,6 @@
+         <item quantity="one">%d subagente</item>
+         <item quantity="other">%d subagentes</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-fr/subagent_strings.xml
++++ b/app/src/main/res/values-fr/subagent_strings.xml
+@@ -30,4 +30,6 @@
+         <item quantity="one">%d sous-agent</item>
+         <item quantity="other">%d sous-agents</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-ja/subagent_strings.xml
++++ b/app/src/main/res/values-ja/subagent_strings.xml
+@@ -28,4 +28,6 @@
+     <plurals name="subagents_count">
+         <item quantity="other">%d 個のサブエージェント</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-ko/subagent_strings.xml
++++ b/app/src/main/res/values-ko/subagent_strings.xml
+@@ -28,4 +28,6 @@
+     <plurals name="subagents_count">
+         <item quantity="other">하위 에이전트 %d개</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-pt-rBR/subagent_strings.xml
++++ b/app/src/main/res/values-pt-rBR/subagent_strings.xml
+@@ -30,4 +30,6 @@
+         <item quantity="one">%d subagente</item>
+         <item quantity="other">%d subagentes</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-ru/subagent_strings.xml
++++ b/app/src/main/res/values-ru/subagent_strings.xml
+@@ -36,4 +36,6 @@
+         <item quantity="many">%d субагентов</item>
+         <item quantity="other">%d субагента</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Инструкция при создании субагента</string>
++    <string name="subagents_creation_prompt_desc">Добавляется в описание инструмента agent_spawn. Базовый текст просит ИИ экономить токены модели субагента, убирая лишние инструменты.</string>
+ </resources>
+--- a/app/src/main/res/values-vi/subagent_strings.xml
++++ b/app/src/main/res/values-vi/subagent_strings.xml
+@@ -28,4 +28,6 @@
+     <plurals name="subagents_count">
+         <item quantity="other">%d tác nhân con</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-zh/subagent_strings.xml
++++ b/app/src/main/res/values-zh/subagent_strings.xml
+@@ -28,4 +28,6 @@
+     <plurals name="subagents_count">
+         <item quantity="other">%d 个子代理</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
+--- a/app/src/main/res/values-zh-rTW/subagent_strings.xml
++++ b/app/src/main/res/values-zh-rTW/subagent_strings.xml
+@@ -28,4 +28,6 @@
+     <plurals name="subagents_count">
+         <item quantity="other">%d 個子代理</item>
+     </plurals>
++    <string name="subagents_creation_prompt_title">Subagent Creation Instruction</string>
++    <string name="subagents_creation_prompt_desc">Added to the agent_spawn tool description. The default text asks the AI to save tokens of the child model by removing tools the subagent does not need.</string>
+ </resources>
