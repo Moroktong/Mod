@@ -1,0 +1,51 @@
+--- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
+@@ -27,6 +27,7 @@
+ import com.newoether.agora.data.repository.contextWarningEnabled
+ import com.newoether.agora.data.repository.contextWarningPrompt
+ import com.newoether.agora.data.repository.contextWarningThresholdPercent
++import com.newoether.agora.data.repository.subagentCreationPrompt
+ import com.newoether.agora.model.ModelId
+ import com.newoether.agora.model.ModelThinkingCapabilities
+ import com.newoether.agora.model.ContextBudget
+@@ -238,6 +239,7 @@
+             lowContextModeEnabled =
+                 overrides.lowContextModeEnabled ?: settings.localLowContextModeEnabled.value,
+             disabledToolGroups = overrides.disabledToolGroups,
++            contextWarningThresholdPercent = overrides.contextWarningThresholdPercent,
+         )
+     }
+ 
+@@ -643,9 +645,15 @@
+             transcriptionApiKey = resolveTranscriptionApiKey(transcriptionModel),
+             transcriptionBaseUrl = resolveTranscriptionBaseUrl(transcriptionModel),
+             contextWarningEnabled = settings.contextWarningEnabled.value,
+-            contextWarningThresholdPercent = settings.contextWarningThresholdPercent.value,
++            contextWarningThresholdPercent =
++                effectiveSettings.contextWarningThresholdPercent ?: settings.contextWarningThresholdPercent.value,
+             contextWarningPrompt = settings.contextWarningPrompt.value,
+             contextCompressPrompt = settings.contextCompressPrompt.value,
++            subagentCreationPrompt = settings.subagentCreationPrompt.value,
++            subagentParentContextWindow = config.maxContextWindow,
++            subagentSystemPrompts = settings.systemPrompts.value.map {
++                SubagentSystemPromptOption(it.id, it.title)
++            },
+         )
+         return Pair(config, genCtx)
+     }
+@@ -683,8 +691,13 @@
+         // stored active memory so turning the tools off cannot erase context. It is frozen here,
+         // once per Run, rather than re-read on every Provider pass.
+         val activeMemory = withContext(Dispatchers.IO) { memoryManager.getActiveMemory() }
+-        // The skill catalog is frozen with it, once per Run.
+-        val skillCatalog = if (settings.accessSkills.value) skillManager.catalog() else ""
++        // The skill catalog is frozen with it, once per Run. A conversation whose tools hide the
++        // skills group carries no catalog text, so a narrowed subagent pays no tokens for it.
++        val disabledGroups = settings.conversationSettings.value[currentId]?.disabledToolGroups.orEmpty()
++        val skillCatalog = if (
++            settings.accessSkills.value &&
++            com.newoether.agora.tool.SessionToolGroup.SKILLS.id !in disabledGroups
++        ) skillManager.catalog() else ""
+         GenerationPromptTemplate(
+             systemItems = entry?.resolvedSystemItems?.toList().orEmpty(),
+             userItems = entry?.resolvedUserItems?.toList()
