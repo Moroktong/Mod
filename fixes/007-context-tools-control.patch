@@ -1,0 +1,154 @@
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextToolControl.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextToolControl.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextToolControl.kt
+@@ -0,0 +1,127 @@
++package com.newoether.agora.viewmodel
++
++import com.newoether.agora.api.util.contextWindowUsage
++import com.newoether.agora.api.util.tokens.ContextCostModels
++import com.newoether.agora.model.ChatMessage
++
++/**
++ * Per-Run context tool state. One instance belongs to exactly one [GenerationManager.generate]
++ * call, so the saved summary and the scheduled clear never leak between Runs or conversations.
++ *
++ * The tools never mutate the conversation: [compress] stores the model's handoff summary,
++ * [clear] only schedules the boundary, and [takePendingClear] is consumed by the generation loop
++ * after the tool round is durable.
++ */
++internal class RunContextToolControl(
++    private val config: GenerationConfig,
++    @Suppress("UNUSED_PARAMETER") ctx: GenerationContext,
++    private val pathProvider: () -> List<ChatMessage>,
++    private val fixedTokenCostProvider: suspend () -> Int,
++) : ContextToolControl {
++    private var savedSummary: String? = null
++    private var pendingClearSummary: String? = null
++
++    override suspend fun compress(summary: String): ContextToolOutcome {
++        val trimmed = summary.trim()
++        if (trimmed.isEmpty()) {
++            return ContextToolOutcome.Rejected("Summary must not be empty.")
++        }
++        if (trimmed.length > MAX_SUMMARY_CHARS) {
++            return ContextToolOutcome.Rejected(
++                "Summary is too long (${trimmed.length} characters); " +
++                    "the maximum is $MAX_SUMMARY_CHARS characters.",
++            )
++        }
++        savedSummary = trimmed
++        return ContextToolOutcome.Ok(
++            "Summary saved (${trimmed.length} chars). " +
++                "Context is unchanged; call clear_context to apply it.",
++        )
++    }
++
++    override suspend fun clear(summary: String?): ContextToolOutcome {
++        val candidate = summary?.trim()?.takeIf { it.isNotEmpty() } ?: savedSummary
++        if (candidate.isNullOrBlank()) {
++            return ContextToolOutcome.Rejected(
++                "No summary saved. Call compress_context first or pass summary.",
++            )
++        }
++        pendingClearSummary = candidate
++        return ContextToolOutcome.Ok(
++            "Context clear scheduled with the saved summary. After this tool round the conversation " +
++                "history will be replaced by this summary and work continues automatically.",
++        )
++    }
++
++    /** Returns the scheduled summary once; the generation loop applies it at the round boundary. */
++    fun takePendingClear(): String? {
++        val pending = pendingClearSummary
++        pendingClearSummary = null
++        return pending
++    }
++
++    override suspend fun status(): ContextToolStatus? {
++        val path = pathProvider()
++        val limit = config.maxContextWindow.coerceAtLeast(1)
++        val projected = projectGenerationInputMessages(
++            messages = path,
++            includeImages = true,
++            userPrepend = config.userPrepend,
++            userPostpend = config.userPostpend,
++            assistantPrepend = config.assistantPrepend,
++            assistantPostpend = config.assistantPostpend,
++            phoneMaxScreenshots = config.phoneMaxScreenshots,
++        )
++        val usage = contextWindowUsage(
++            messages = projected,
++            tokenBudget = limit,
++            fixedTokenCost = fixedTokenCostProvider(),
++            includeAssistantReasoning = false,
++            costs = ContextCostModels.forModel(
++                config.modelId, com.newoether.agora.api.LocalModelRuntime::exactTokenCountOrNull,
++            ),
++        )
++        return ContextToolStatus(
++            modelId = config.modelId,
++            contextLimitTokens = limit,
++            estimatedTokensUsed = usage.estimatedTokenCount,
++            messagesInContext = usage.logicalMessageCount,
++            hasContextSummary = usage.hasCompactBoundary,
++        )
++    }
++
++    private companion object {
++        const val MAX_SUMMARY_CHARS = 20000
++    }
++}
++
++/**
++ * Owns one Run's context tool state together with the live Provider path those tools answer from.
++ *
++ * [livePath] is rewritten by the generation loop after every path build; [control] is the per-Run
++ * instance handed to tool definitions and tool execution.
++ */
++internal class RunContextToolBridge(
++    config: GenerationConfig,
++    ctx: GenerationContext,
++    fixedTokenCostProvider: suspend () -> Int,
++) {
++    var livePath: List<ChatMessage> = emptyList()
++    val control: RunContextToolControl = RunContextToolControl(config, ctx, { livePath }, fixedTokenCostProvider)
++}
++
++/** Non-null when a durable tool round must hand the next Run a fresh boundary. */
++internal data class ToolRoundFollowUp(val modelCompactSummary: String?)
++
++/**
++ * Decides whether a durable tool round ends this Run for a follow-up: a model-written Compact
++ * summary always wins, otherwise the ordinary automatic-Compact boundary decides.
++ */
++internal suspend fun resolveToolRoundFollowUp(
++    modelCompactSummary: String?,
++    onToolRoundPersisted: suspend () -> ToolRoundBoundaryDecision,
++): ToolRoundFollowUp? = when {
++    modelCompactSummary != null -> ToolRoundFollowUp(modelCompactSummary)
++    onToolRoundPersisted() is ToolRoundBoundaryDecision.CompleteForFollowUp -> ToolRoundFollowUp(null)
++    else -> null
++}
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationToolExecutor.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationToolExecutor.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationToolExecutor.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationToolExecutor.kt
+@@ -112,6 +112,7 @@
+             return GenerationToolExecutor(
+                 providers = listOf(
+                     com.newoether.agora.tool.TodoToolProvider(conversations),
++                    com.newoether.agora.tool.ContextToolProvider(),
+                     MemoryToolProvider(memoryManager),
+                     SkillToolProvider(skillManager),
+                     WebSearchToolProvider(),
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/ConversationCompactController.kt b/app/src/main/java/com/newoether/agora/viewmodel/ConversationCompactController.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/ConversationCompactController.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/ConversationCompactController.kt
+@@ -279,6 +279,7 @@
+         context = context.copy(
+             phoneEnabled = false,
+             todoEnabled = false,
++            contextToolsEnabled = false,
+             subagentToolsEnabled = false,
+             accessSavedMemories = false,
+             accessActiveMemory = false,
