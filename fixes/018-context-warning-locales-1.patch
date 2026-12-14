@@ -1,0 +1,85 @@
+diff --git a/app/src/main/res/values-ar/strings.xml b/app/src/main/res/values-ar/strings.xml
+--- a/app/src/main/res/values-ar/strings.xml
++++ b/app/src/main/res/values-ar/strings.xml
+@@ -744,4 +744,13 @@
+     <string name="automation_channel_name">الأتمتة</string>
+     <string name="media_play_content_description">تشغيل</string>
+     <string name="provider_api_key_label">مفتاح API لـ %1$s</string>
++    <string name="context_warning_title">Context Warning</string>
++    <string name="context_warning_enabled">Warn AI about context limit</string>
++    <string name="context_warning_enabled_desc">When the context reaches the threshold, the AI receives a warning and instructions to prepare and compress its context</string>
++    <string name="context_warning_threshold">Warning Threshold</string>
++    <string name="context_warning_threshold_desc">Warn the AI when the estimated context reaches this percentage of the selected window (50 to 100 percent)</string>
++    <string name="context_warning_prompt">Warning Prompt</string>
++    <string name="context_warning_prompt_desc">Message the AI receives at the threshold. Placeholders: {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}</string>
++    <string name="context_compress_prompt">Compression Prompt</string>
++    <string name="context_compress_prompt_desc">Instructions the AI receives before compressing, together with the warning</string>
+ </resources>
+diff --git a/app/src/main/res/values-de/strings.xml b/app/src/main/res/values-de/strings.xml
+--- a/app/src/main/res/values-de/strings.xml
++++ b/app/src/main/res/values-de/strings.xml
+@@ -732,4 +732,13 @@
+     <string name="automation_channel_name">Automatisierung</string>
+     <string name="media_play_content_description">Wiedergeben</string>
+     <string name="provider_api_key_label">%1$s-API-Schlüssel</string>
++    <string name="context_warning_title">Context Warning</string>
++    <string name="context_warning_enabled">Warn AI about context limit</string>
++    <string name="context_warning_enabled_desc">When the context reaches the threshold, the AI receives a warning and instructions to prepare and compress its context</string>
++    <string name="context_warning_threshold">Warning Threshold</string>
++    <string name="context_warning_threshold_desc">Warn the AI when the estimated context reaches this percentage of the selected window (50 to 100 percent)</string>
++    <string name="context_warning_prompt">Warning Prompt</string>
++    <string name="context_warning_prompt_desc">Message the AI receives at the threshold. Placeholders: {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}</string>
++    <string name="context_compress_prompt">Compression Prompt</string>
++    <string name="context_compress_prompt_desc">Instructions the AI receives before compressing, together with the warning</string>
+ </resources>
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -732,4 +732,13 @@
+     <string name="automation_channel_name">Automatización</string>
+     <string name="media_play_content_description">Reproducir</string>
+     <string name="provider_api_key_label">Clave de API de %1$s</string>
++    <string name="context_warning_title">Context Warning</string>
++    <string name="context_warning_enabled">Warn AI about context limit</string>
++    <string name="context_warning_enabled_desc">When the context reaches the threshold, the AI receives a warning and instructions to prepare and compress its context</string>
++    <string name="context_warning_threshold">Warning Threshold</string>
++    <string name="context_warning_threshold_desc">Warn the AI when the estimated context reaches this percentage of the selected window (50 to 100 percent)</string>
++    <string name="context_warning_prompt">Warning Prompt</string>
++    <string name="context_warning_prompt_desc">Message the AI receives at the threshold. Placeholders: {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}</string>
++    <string name="context_compress_prompt">Compression Prompt</string>
++    <string name="context_compress_prompt_desc">Instructions the AI receives before compressing, together with the warning</string>
+ </resources>
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -732,4 +732,13 @@
+     <string name="automation_channel_name">Automatisation</string>
+     <string name="media_play_content_description">Lire</string>
+     <string name="provider_api_key_label">Clé API %1$s</string>
++    <string name="context_warning_title">Context Warning</string>
++    <string name="context_warning_enabled">Warn AI about context limit</string>
++    <string name="context_warning_enabled_desc">When the context reaches the threshold, the AI receives a warning and instructions to prepare and compress its context</string>
++    <string name="context_warning_threshold">Warning Threshold</string>
++    <string name="context_warning_threshold_desc">Warn the AI when the estimated context reaches this percentage of the selected window (50 to 100 percent)</string>
++    <string name="context_warning_prompt">Warning Prompt</string>
++    <string name="context_warning_prompt_desc">Message the AI receives at the threshold. Placeholders: {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}</string>
++    <string name="context_compress_prompt">Compression Prompt</string>
++    <string name="context_compress_prompt_desc">Instructions the AI receives before compressing, together with the warning</string>
+ </resources>
+diff --git a/app/src/main/res/values-ja/strings.xml b/app/src/main/res/values-ja/strings.xml
+--- a/app/src/main/res/values-ja/strings.xml
++++ b/app/src/main/res/values-ja/strings.xml
+@@ -729,4 +729,13 @@
+     <string name="automation_channel_name">自動化</string>
+     <string name="media_play_content_description">再生</string>
+     <string name="provider_api_key_label">%1$s APIキー</string>
++    <string name="context_warning_title">Context Warning</string>
++    <string name="context_warning_enabled">Warn AI about context limit</string>
++    <string name="context_warning_enabled_desc">When the context reaches the threshold, the AI receives a warning and instructions to prepare and compress its context</string>
++    <string name="context_warning_threshold">Warning Threshold</string>
++    <string name="context_warning_threshold_desc">Warn the AI when the estimated context reaches this percentage of the selected window (50 to 100 percent)</string>
++    <string name="context_warning_prompt">Warning Prompt</string>
++    <string name="context_warning_prompt_desc">Message the AI receives at the threshold. Placeholders: {percent}, {used_tokens}, {limit_tokens}, {remaining_tokens}, {threshold_percent}</string>
++    <string name="context_compress_prompt">Compression Prompt</string>
++    <string name="context_compress_prompt_desc">Instructions the AI receives before compressing, together with the warning</string>
+ </resources>
