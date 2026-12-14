@@ -1,0 +1,157 @@
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/automation/SubagentChildRestrictions.kt
+@@ -0,0 +1,104 @@
++package com.newoether.agora.automation
++
++import com.newoether.agora.data.CONTEXT_WARNING_THRESHOLD_RANGE
++import com.newoether.agora.data.ConversationSettings
++import com.newoether.agora.data.normalizeContextWarningThresholdPercent
++import com.newoether.agora.data.repository.SettingsRepository
++import com.newoether.agora.model.ContextBudget
++import com.newoether.agora.model.ThinkingLevels
++import com.newoether.agora.tool.SessionToolGroup
++
++/** Optional narrowing the parent requests for one new child subagent. */
++data class SubagentChildRestrictions(
++    val disabledToolGroups: Set<String> = emptySet(),
++    val contextWindow: Int? = null,
++    val thinkingEffort: String? = null,
++    val thinkingBudgetTokens: Int? = null,
++    val lowContextMode: Boolean = false,
++    val systemPromptId: String? = null,
++    val temperature: Float? = null,
++    val contextWarningThresholdPercent: Int? = null,
++)
++
++/**
++ * Builds child conversation settings by narrowing the parent's own settings: access can only
++ * shrink and budgets can only decrease. Unknown tool group ids and unknown system prompts fail.
++ */
++internal fun buildChildConversationSettings(
++    parentSettings: ConversationSettings?,
++    restrictions: SubagentChildRestrictions,
++    settings: SettingsRepository,
++): ConversationSettings {
++    val parent = parentSettings ?: ConversationSettings()
++    val knownGroups = SessionToolGroup.entries.map { it.id }.toSet()
++    val unknown = restrictions.disabledToolGroups.filterNot { it in knownGroups }
++    require(unknown.isEmpty()) {
++        "disabled_tool_groups contains unknown ids: ${unknown.joinToString()}; " +
++            "known ids: ${knownGroups.sorted().joinToString()}"
++    }
++    val groups = parent.disabledToolGroups.orEmpty() + restrictions.disabledToolGroups
++    var child = parent.copy(disabledToolGroups = groups.takeIf { it.isNotEmpty() })
++    if (SessionToolGroup.WEB.id in restrictions.disabledToolGroups) child = child.copy(webSearchEnabled = false)
++    if (SessionToolGroup.TERMINAL.id in restrictions.disabledToolGroups) child = child.copy(shellEnabled = false)
++    restrictions.contextWindow?.let { requested ->
++        val parentWindow = ContextBudget.normalize(parent.contextWindow ?: settings.maxContextWindow.value)
++        require(requested >= ContextBudget.MIN_TOKENS) {
++            "context_window must be at least ${ContextBudget.MIN_TOKENS} tokens"
++        }
++        require(requested <= parentWindow) {
++            "context_window must not exceed the parent's context window ($parentWindow tokens)"
++        }
++        child = child.copy(contextWindow = requested)
++    }
++    restrictions.thinkingEffort?.let { raw ->
++        val effort = raw.trim().lowercase()
++        val parentEnabled = parent.thinkingEnabled ?: settings.thinkingEnabled.value
++        val parentLevel = ThinkingLevels.normalize(parent.thinkingLevel ?: settings.thinkingLevel.value)
++        if (effort == "none") {
++            child = child.copy(thinkingEnabled = false, thinkingBudgetEnabled = false)
++        } else {
++            require(effort in ThinkingLevels.effortValues) {
++                "thinking_effort must be one of: none, ${ThinkingLevels.effortValues.joinToString()}"
++            }
++            require(parentEnabled) {
++                "thinking_effort cannot enable thinking: the parent has thinking disabled; use \"none\""
++            }
++            val childIndex = ThinkingLevels.effortValues.indexOf(effort)
++            val parentIndex = ThinkingLevels.indexForEffort(parentLevel)
++            require(childIndex <= parentIndex) {
++                "thinking_effort must not exceed the parent's effort (${ThinkingLevels.effortValues[parentIndex]})"
++            }
++            child = child.copy(thinkingEnabled = true, thinkingLevel = effort)
++        }
++    }
++    restrictions.thinkingBudgetTokens?.let { requested ->
++        require(requested > 0) { "thinking_budget_tokens must be positive" }
++        val parentEnabled = parent.thinkingEnabled ?: settings.thinkingEnabled.value
++        require(parentEnabled) { "thinking_budget_tokens requires thinking enabled on the parent" }
++        val parentBudget = parent.thinkingBudgetTokens ?: settings.thinkingBudgetTokens.value
++        require(requested <= parentBudget) {
++            "thinking_budget_tokens must not exceed the parent's budget ($parentBudget)"
++        }
++        child = child.copy(thinkingBudgetEnabled = true, thinkingBudgetTokens = requested)
++    }
++    if (restrictions.lowContextMode) child = child.copy(lowContextModeEnabled = true)
++    restrictions.systemPromptId?.let { id ->
++        require(settings.systemPrompts.value.any { it.id == id }) {
++            "system_prompt_id is not a known system prompt"
++        }
++    }
++    restrictions.temperature?.let { requested ->
++        require(requested in 0f..2f) { "temperature must be between 0 and 2" }
++        child = child.copy(temperature = requested)
++    }
++    restrictions.contextWarningThresholdPercent?.let { requested ->
++        require(requested in CONTEXT_WARNING_THRESHOLD_RANGE) {
++            "context_warning_threshold_percent must be between " +
++                "${CONTEXT_WARNING_THRESHOLD_RANGE.first} and ${CONTEXT_WARNING_THRESHOLD_RANGE.last}"
++        }
++        child = child.copy(
++            contextWarningThresholdPercent = normalizeContextWarningThresholdPercent(requested),
++        )
++    }
++    return child
++}
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/viewmodel/SubagentContextNarrowing.kt
+@@ -0,0 +1,47 @@
++package com.newoether.agora.viewmodel
++
++import com.newoether.agora.tool.SessionToolGroup
++
++/**
++ * A subagent inherits the parent's admitted access narrowed by the child conversation's own
++ * settings: every permission only intersects and disabled tool groups only accumulate.
++ */
++internal fun GenerationContext.narrowedForSubagent(child: GenerationContext): GenerationContext {
++    val disabled = disabledToolGroups + child.disabledToolGroups
++    val phoneBlocked = SessionToolGroup.PHONE.id in disabled
++    val subagentBlocked = SessionToolGroup.SUBAGENT.id in disabled
++    val todoBlocked = SessionToolGroup.TODO.id in disabled
++    val memoryBlocked = SessionToolGroup.MEMORY.id in disabled
++    val skillsBlocked = SessionToolGroup.SKILLS.id in disabled
++    val pastBlocked = SessionToolGroup.PAST_CONVERSATIONS.id in disabled
++    val webBlocked = SessionToolGroup.WEB.id in disabled
++    val imageBlocked = SessionToolGroup.IMAGE.id in disabled
++    val askUserBlocked = SessionToolGroup.ASK_USER.id in disabled
++    val automationBlocked = SessionToolGroup.AUTOMATION.id in disabled
++    val mcpBlocked = SessionToolGroup.MCP.id in disabled
++    val terminalBlocked = SessionToolGroup.TERMINAL.id in disabled
++    val skillRead = skillReadAccess && child.skillReadAccess && !skillsBlocked
++    return copy(
++        phoneEnabled = phoneEnabled && child.phoneEnabled && !phoneBlocked,
++        phoneReady = phoneReady && child.phoneReady && !phoneBlocked,
++        phoneAllowAutomation = phoneAllowAutomation && child.phoneAllowAutomation && !phoneBlocked,
++        subagentToolsEnabled = subagentToolsEnabled && child.subagentToolsEnabled && !subagentBlocked,
++        subagentDeleteEnabled = subagentDeleteEnabled && child.subagentDeleteEnabled && !subagentBlocked,
++        todoEnabled = todoEnabled && child.todoEnabled && !todoBlocked,
++        accessSavedMemories = accessSavedMemories && child.accessSavedMemories && !memoryBlocked,
++        accessActiveMemory = accessActiveMemory && child.accessActiveMemory && !memoryBlocked,
++        skillReadAccess = skillRead,
++        skillModifyAccess = skillModifyAccess && child.skillModifyAccess && skillRead,
++        skillCatalog = if (skillRead) skillCatalog else "",
++        accessPastConversations = accessPastConversations && child.accessPastConversations && !pastBlocked,
++        webSearchEnabled = webSearchEnabled && child.webSearchEnabled && !webBlocked,
++        imageGenEnabled = imageGenEnabled && child.imageGenEnabled && !imageBlocked,
++        askUserEnabled = askUserEnabled && child.askUserEnabled && !askUserBlocked,
++        automationToolsEnabled = automationToolsEnabled && child.automationToolsEnabled && !automationBlocked,
++        mcpToolsEnabled = mcpToolsEnabled && child.mcpToolsEnabled && !mcpBlocked,
++        shellEnabled = shellEnabled && child.shellEnabled && !terminalBlocked,
++        sandboxEnabled = sandboxEnabled && child.sandboxEnabled,
++        sandboxSharedStorageEnabled = sandboxSharedStorageEnabled && child.sandboxSharedStorageEnabled,
++        disabledToolGroups = disabled,
++    )
++}
