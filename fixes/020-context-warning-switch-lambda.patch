@@ -1,0 +1,12 @@
+diff --git a/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt b/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt
+--- a/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt
++++ b/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt
+@@ -319,7 +319,7 @@
+                             trailingContent = {
+                                 Switch(
+                                     checked = warningEnabled,
+-                                    onCheckedChange = viewModel.settings::setContextWarningEnabled,
++                                    onCheckedChange = { viewModel.settings.setContextWarningEnabled(it) },
+                                 )
+                             },
+                             modifier = Modifier.clickable {
