@@ -1,0 +1,24 @@
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt b/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/MessageGenerationController.kt
+@@ -103,9 +103,7 @@
+         toUiMessage = { it.toUiChatMessage(appContext) },
+         isConversationVisible = ::isConversationVisible,
+         onAutomaticCompactContinuation = ::scheduleAutomaticCompactContinuation,
+-        onModelCompactContinuation = { request, state ->
+-            scheduleModelCompactContinuation(request, state, executionCoordinator, convRepo, standardContinuationLauncher)
+-        },
++        onModelCompactContinuation = ::handleModelCompactContinuation,
+     )
+     private val standardContinuationLauncher = StandardGenerationContinuationLauncher(
+         conversations = convRepo,
+@@ -719,6 +717,9 @@
+         val modelMessageId = createdModelMessageId ?: return AutomationSendOutcome.SlotBusy
+         return AutomationSendOutcome.Delivered(modelMessageId)
+     }
++
++    private fun handleModelCompactContinuation(request: ModelCompactContinuationRequest, state: ConversationGenerationState) =
++        scheduleModelCompactContinuation(request, state, executionCoordinator, convRepo, standardContinuationLauncher)
+ 
+     private fun scheduleAutomaticCompactContinuation(
+         request: AutomaticCompactContinuationRequest,
