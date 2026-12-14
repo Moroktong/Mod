@@ -100,15 +100,29 @@ jobs:
             --title "Agora RS build ${{ github.run_number }}" \
             --notes "Recursive subagents. applicationId: com.newoether.agora.rs"
 
-      - name: Commit diagnostics on failure
+      - name: Publish diagnostics on failure
         if: failure()
-        working-directory: recipe
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p diag
+          if [ -f "$GITHUB_WORKSPACE/build.log" ]; then
+            tail -c 300000 "$GITHUB_WORKSPACE/build.log" > diag/build-tail.log
+          else
+            echo "no build log" > diag/build-tail.log
+          fi
+          cp "$GITHUB_WORKSPACE/verify.txt" diag/verify.txt 2>/dev/null || true
+          files="diag/build-tail.log"
+          [ -f diag/verify.txt ] && files="$files diag/verify.txt"
+          gh release create "diag-${{ github.run_number }}" $files \
+            --repo "${{ github.repository }}" \
+            --title "diagnostics ${{ github.run_number }}" \
+            --notes "Failed build log tail" || true
+          cd recipe
           mkdir -p logs
           cp "$GITHUB_WORKSPACE/build.log" logs/build.log 2>/dev/null || echo "no build log" > logs/build.log
-          cp "$GITHUB_WORKSPACE/verify.txt" logs/verify.txt 2>/dev/null || true
           git config user.name "ci"
           git config user.email "ci@users.noreply.github.com"
           git add logs
           git commit -m "ci: diagnostics for run ${{ github.run_number }}" || true
-          git push || true
+          git push origin HEAD:main || true
