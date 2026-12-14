@@ -1,0 +1,60 @@
+--- a/data/database/src/main/kotlin/com/newoether/agora/data/local/ChatSubagentDao.kt
++++ b/data/database/src/main/kotlin/com/newoether/agora/data/local/ChatSubagentDao.kt
+@@ -82,6 +82,16 @@
+     @Query(SUBAGENT_STATUS_PROJECTION + " WHERE c.parentConversationId = :parentId ORDER BY c.createdAt, c.id")
+     fun observeSubagents(parentId: String): Flow<List<SubagentSummary>>
+ 
++    /** Whole delegation tree under [rootId]; one Room invalidation scope for every nesting level. */
++    @Query("""
++        WITH RECURSIVE family(id) AS (
++            SELECT id FROM conversations WHERE parentConversationId = :rootId
++            UNION ALL
++            SELECT c.id FROM conversations c JOIN family f ON c.parentConversationId = f.id
++        )
++    """ + SUBAGENT_STATUS_PROJECTION + " WHERE c.id IN (SELECT id FROM family) ORDER BY c.createdAt, c.id")
++    fun observeSubagentFamily(rootId: String): Flow<List<SubagentSummary>>
++
+     @Query(SUBAGENT_STATUS_PROJECTION + " WHERE c.id = :id AND c.parentConversationId IS NOT NULL")
+     suspend fun getValidatedSubagentStatus(id: String): SubagentSummary?
+ 
+--- a/app/src/main/java/com/newoether/agora/data/repository/ConversationSubagents.kt
++++ b/app/src/main/java/com/newoether/agora/data/repository/ConversationSubagents.kt
+@@ -35,6 +35,14 @@
+             if (child.id in jobs || child.id in admitted) child.copy(status = "running") else child
+         }
+     }.distinctUntilChanged()
++
++/** Every descendant of [rootId], so nested delegation stays visible from the family root. */
++fun ConversationRepository.observeSubagentFamily(rootId: String): Flow<List<SubagentSummary>> =
++    combine(chatDao.observeSubagentFamily(rootId), subagentJobs, subagentGenerationIds) { family, jobs, admitted ->
++        family.map { child ->
++            if (child.id in jobs || child.id in admitted) child.copy(status = "running") else child
++        }
++    }.distinctUntilChanged()
+ fun ConversationRepository.observeParentConversationId(id: String): Flow<String?> =
+     chatDao.observeParentConversationId(id)
+ 
+--- a/app/src/main/java/com/newoether/agora/viewmodel/SelectedSubagentFamily.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/SelectedSubagentFamily.kt
+@@ -18,9 +18,7 @@
+     fun forSelection(conversationId: String?): SubagentFamilySnapshot? {
+         if (conversationId == null || familyId == null) return null
+         return takeIf {
+-            conversationId == familyId || agents.any {
+-                it.id == conversationId && it.parentConversationId == familyId
+-            }
++            conversationId == familyId || agents.any { it.id == conversationId }
+         }
+     }
+ }
+--- a/app/src/main/java/com/newoether/agora/viewmodel/ChatViewModel.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/ChatViewModel.kt
+@@ -301,7 +301,7 @@
+     internal val currentSubagentFamily = observeSelectedSubagentFamily(
+         selectedConversationId = currentConversationId,
+         observeParent = convRepo::observeParentConversationId,
+-        observeSubagents = convRepo::observeSubagents,
++        observeSubagents = convRepo::observeSubagentFamily,
+     ).stateIn(
+         viewModelScope,
+         SharingStarted.Eagerly,
