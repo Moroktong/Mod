@@ -1,0 +1,12 @@
+--- a/app/src/main/java/com/newoether/agora/viewmodel/ChatViewModel.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/ChatViewModel.kt
+@@ -87,8 +87,7 @@
+         transfers = conversationSettingsTransfers,
+         scope = viewModelScope,
+     )
+-    internal val messagePayloadHydration =
+-        ConversationMessagePayloadHydration(convRepo, appContext)
++    internal val messagePayloadHydration = ConversationMessagePayloadHydration(convRepo, appContext)
+     /** Display-only `shell://` Markdown images for native chat, read from the live device settings. */
+     internal val shellMarkdownMedia = com.newoether.agora.ui.chat.message.ShellMarkdownMedia(
+         context = appContext,
