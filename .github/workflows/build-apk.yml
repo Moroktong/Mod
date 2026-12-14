@@ -56,6 +56,9 @@ jobs:
             echo "applying $f"
             git apply -p1 --verbose "$f"
           done
+          # GPL: a modified build must not imply it is official.
+          sed -i 's|<string name="app_name">Agora</string>|<string name="app_name">Agora RS</string>|' \
+            app/src/main/res/values/strings.xml app/src/main/res/values-*/strings.xml
           git status --short
 
       - uses: actions/setup-java@v4
@@ -91,7 +94,7 @@ jobs:
             -x lintVitalFdroidRelease \
             --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
-      - name: Publish APK to Releases
+      - name: Publish APK and source to Releases
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,10 +102,14 @@ jobs:
           apk=$(find src/app/build/outputs/apk/fdroid/release -name '*.apk' -print -quit)
           test -n "$apk"
           cp "$apk" "agora-rs-${{ github.run_number }}.apk"
-          gh release create "build-${{ github.run_number }}" "agora-rs-${{ github.run_number }}.apk" \
+          curl -fL -o upstream.tar.gz \
+            "https://github.com/newo-ether/Agora/archive/911da39204ec1656cf90fc12f6a2ccd071dcef8c.tar.gz"
+          tar -czf source.tar.gz upstream.tar.gz recipe/recursive-subagents.patch.b64 recipe/fixes
+          gh release create "build-${{ github.run_number }}" \
+            "agora-rs-${{ github.run_number }}.apk" source.tar.gz \
             --repo "${{ github.repository }}" \
-            --title "Agora RS build ${{ github.run_number }}" \
-            --notes "Recursive subagents. applicationId: com.newoether.agora.rs"
+            --title "Agora RS (unofficial) build ${{ github.run_number }}" \
+            --notes "Unofficial build of Agora (github.com/newo-ether/Agora) at commit 911da39, GPL-3.0. Changes: recursive-subagents.patch + fixes/. Not affiliated with or endorsed by the Agora project. applicationId: com.newoether.agora.rs"
 
       - name: Publish diagnostics on failure
         if: failure()

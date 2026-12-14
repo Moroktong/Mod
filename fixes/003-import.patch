@@ -1,0 +1,10 @@
+--- a/app/src/main/java/com/newoether/agora/viewmodel/ChatViewModel.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/ChatViewModel.kt
+@@ -20,6 +20,7 @@
+ import com.newoether.agora.data.repository.observeDrawerGeneratingConversationIds
+ import com.newoether.agora.ui.chat.observeDrawerInteractions
+ import com.newoether.agora.data.repository.observeSubagents
++import com.newoether.agora.data.repository.observeSubagentFamily
+ import com.newoether.agora.data.repository.observeParentConversationId
+ import com.newoether.agora.data.repository.ConversationSettingsTransferCoordinator
+ import com.newoether.agora.data.repository.SettingsRepository
