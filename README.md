@@ -32,6 +32,14 @@ Agora already compacts context with a separate model call (manual or automatic).
 
 Compaction stays non-destructive: the old messages remain in the database; only the provider-visible context starts from the summary boundary. Works in chats, Tasks/Loops and subagents.
 
+### 3. Context-limit warning (implemented, build 14)
+
+The app itself warns the model before the context window fills up, so the AI does not have to remember to call `context_status`:
+
+- Settings → Context → **Context Warning**: toggle **Warn AI about context limit**, threshold **50–100%** of the selected model window (default 80%), editable **Warning Prompt** (with placeholders `{percent}`, `{used_tokens}`, `{limit_tokens}`, `{remaining_tokens}`, `{threshold_percent}`) and editable **Compression Prompt**.
+- Once the estimated context reaches the threshold, every provider request while above it gets an API-only notice (not persisted in the database): rendered warning + compression instructions. The AI is told to finish urgent tasks, save results, then write the handoff summary with `compress_context` and apply it with `clear_context`.
+- The warning disappears automatically after compaction; disabled during compact and Low Context generations.
+
 ## Build
 
 `.github/workflows/build-apk.yml` clones upstream at the pinned commit, applies the patches, builds `assembleFdroidRelease` and publishes the APK plus a source archive to Releases.
