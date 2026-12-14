@@ -37,7 +37,9 @@ jobs:
       - name: Decode and verify patch
         run: |
           base64 -d recipe/recursive-subagents.patch.b64 | gunzip > /tmp/rs.patch
-          echo "7982fe5fc4eb7231d6972455d0fe2881087f50dc543d5a05c657983ce1172df8  /tmp/rs.patch" | sha256sum -c -
+          actual=$(sha256sum /tmp/rs.patch | cut -d' ' -f1)
+          echo "decoded_sha256=$actual" | tee "$GITHUB_WORKSPACE/verify.txt"
+          test "$actual" = "7982fe5fc4eb7231d6972455d0fe2881087f50dc543d5a05c657983ce1172df8"
 
       - name: Apply recursive-subagents patch
         run: |
@@ -87,14 +89,15 @@ jobs:
             --title "Agora RS build ${{ github.run_number }}" \
             --notes "Recursive subagents. applicationId: com.newoether.agora.rs"
 
-      - name: Commit build log on failure
+      - name: Commit diagnostics on failure
         if: failure()
         working-directory: recipe
         run: |
           mkdir -p logs
           cp "$GITHUB_WORKSPACE/build.log" logs/build.log 2>/dev/null || echo "no build log" > logs/build.log
+          cp "$GITHUB_WORKSPACE/verify.txt" logs/verify.txt 2>/dev/null || true
           git config user.name "ci"
           git config user.email "ci@users.noreply.github.com"
-          git add logs/build.log
-          git commit -m "ci: build log for run ${{ github.run_number }}" || true
+          git add logs
+          git commit -m "ci: diagnostics for run ${{ github.run_number }}" || true
           git push || true
