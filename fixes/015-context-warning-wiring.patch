@@ -127,7 +127,7 @@ diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationContextTo
      }
  
      private companion object {
- diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
 --- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
 +++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationRequestBuilder.kt
 @@ -23,6 +23,10 @@
