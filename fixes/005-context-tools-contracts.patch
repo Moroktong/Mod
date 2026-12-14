@@ -1,0 +1,81 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -33,11 +33,11 @@
+     ndkVersion = "28.2.13676358"
+ 
+     defaultConfig {
+-        applicationId = "com.newoether.agora.rs"
++        applicationId = "com.newoether.agora.rs.mod"
+         minSdk = 26
+         targetSdk = 36
+         versionCode = 39
+-        versionName = "2.3.6"
++        versionName = "2.3.6-mod"
+ 
+ 
+         ndk {
+diff --git a/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt b/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
+--- a/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
++++ b/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
+@@ -71,5 +71,9 @@
+     val transcriptionAnthropicCacheTtl: String = "1h",
+     /** Wall-clock budget for a single tool execution; downgrades a blocking tool from a
+      *  permanent generation hang to a recoverable tool error (#49). */
+-    val toolTimeoutMs: Long = GenerationDefaults.TOOL_EXECUTION_TIMEOUT_MS
++    val toolTimeoutMs: Long = GenerationDefaults.TOOL_EXECUTION_TIMEOUT_MS,
++    /** False during legacy Compact generations; ordinary chats leave it on. */
++    val contextToolsEnabled: Boolean = true,
++    /** Supplied per Run by GenerationManager; never serialized or provider-controlled. */
++    val contextToolControl: ContextToolControl? = null,
+ )
+diff --git a/core/contracts/src/main/java/com/newoether/agora/viewmodel/ContextToolControl.kt b/core/contracts/src/main/java/com/newoether/agora/viewmodel/ContextToolControl.kt
+new file mode 100644
+--- /dev/null
++++ b/core/contracts/src/main/java/com/newoether/agora/viewmodel/ContextToolControl.kt
+@@ -0,0 +1,35 @@
++package com.newoether.agora.viewmodel
++
++/** How much of the selected model's context window the current Run has already occupied. */
++data class ContextToolStatus(
++    val modelId: String?,
++    val contextLimitTokens: Int,
++    val estimatedTokensUsed: Int,
++    val messagesInContext: Int,
++    val hasContextSummary: Boolean,
++) {
++    /** Share of the context limit already estimated as used; 0 when the limit is unusable. */
++    val percentUsed: Double
++        get() = if (contextLimitTokens <= 0) 0.0
++        else estimatedTokensUsed.toDouble() * 100.0 / contextLimitTokens.toDouble()
++}
++
++/** Model-facing answer of one context tool call; rejection is a recoverable tool error. */
++sealed interface ContextToolOutcome {
++    data class Ok(val message: String) : ContextToolOutcome
++    data class Rejected(val message: String) : ContextToolOutcome
++}
++
++/**
++ * Per-Run context self-management owned by the generation pipeline.
++ *
++ * The model only writes the handoff summary and asks for the clear; the Run decides when the
++ * history can actually be replaced, so [clear] schedules the boundary instead of mutating it.
++ */
++interface ContextToolControl {
++    suspend fun status(): ContextToolStatus?
++
++    suspend fun compress(summary: String): ContextToolOutcome
++
++    suspend fun clear(summary: String?): ContextToolOutcome
++}
+diff --git a/app/src/main/java/com/newoether/agora/viewmodel/GenerationContracts.kt b/app/src/main/java/com/newoether/agora/viewmodel/GenerationContracts.kt
+--- a/app/src/main/java/com/newoether/agora/viewmodel/GenerationContracts.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/GenerationContracts.kt
+@@ -223,4 +223,6 @@
+ 
+ internal data class GenerationExecutionResult(
+     val followUpParentMessageId: String? = null,
++    /** Model-written handoff summary that must replace this Run's history at its boundary. */
++    val modelCompactSummary: String? = null,
+ )
