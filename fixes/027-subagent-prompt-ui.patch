@@ -1,0 +1,76 @@
+--- a/app/src/main/java/com/newoether/agora/ui/settings/SettingsSubagentPage.kt
++++ b/app/src/main/java/com/newoether/agora/ui/settings/SettingsSubagentPage.kt
+@@ -53,6 +53,8 @@
+ import com.newoether.agora.data.SubagentCapsuleDisplayModes
+ import com.newoether.agora.data.modelAliasDisplayName
+ import com.newoether.agora.data.providerDisplayName
++import com.newoether.agora.data.repository.setSubagentCreationPrompt
++import com.newoether.agora.data.repository.subagentCreationPrompt
+ import com.newoether.agora.model.ModelId
+ import com.newoether.agora.ui.components.AgoraDropdownMenu
+ import com.newoether.agora.ui.components.AgoraDropdownMenuItem
+@@ -74,6 +76,7 @@
+     val enabledModels by viewModel.settings.enabledModels.collectAsState()
+     val modelAliases by viewModel.settings.modelAliases.collectAsState()
+     val customProviders by viewModel.settings.customProviders.collectAsState()
++    val subagentCreationPrompt by viewModel.settings.subagentCreationPrompt.collectAsState()
+ 
+     SettingsSubagentContent(
+         subagentToolsEnabled = subagentToolsEnabled,
+@@ -86,6 +89,8 @@
+         onAddModels = viewModel.settings::addSubagentModels,
+         onRemoveModel = viewModel.settings::removeSubagentModel,
+         onRecommendedModelChange = viewModel.settings::setSubagentRecommendedModel,
++        subagentCreationPrompt = subagentCreationPrompt,
++        onSubagentCreationPromptChange = { value -> viewModel.settings.setSubagentCreationPrompt(value) },
+         onBack = onBack,
+         capsuleDisplayMode = capsuleDisplayMode,
+         onCapsuleDisplayModeChange = viewModel.settings::setSubagentCapsuleDisplayMode,
+@@ -123,6 +128,8 @@
+     onSubagentMaxDepthChange: (Int) -> Unit = {},
+     subagentDeleteEnabled: Boolean = false,
+     onSubagentDeleteEnabledChange: (Boolean) -> Unit = {},
++    subagentCreationPrompt: String = "",
++    onSubagentCreationPromptChange: (String) -> Unit = {},
+ ) {
+     val allowedModels = remember(subagentEnabledModels, enabledModels) {
+         subagentEnabledModels.orEmpty().intersect(enabledModels).sorted()
+@@ -135,6 +142,7 @@
+     var showAddDialog by remember(subagentToolsEnabled) { mutableStateOf(false) }
+     var showMenuForModel by remember(subagentToolsEnabled) { mutableStateOf<String?>(null) }
+     var showDisplayMenu by remember { mutableStateOf(false) }
++    var showCreationPromptDialog by remember { mutableStateOf(false) }
+     val displayMode = SubagentCapsuleDisplayModes.normalize(capsuleDisplayMode)
+     val displayOptions = listOf(
+         SubagentCapsuleDisplayModes.INDIVIDUAL to R.string.subagents_capsule_display_individual,
+@@ -415,7 +423,30 @@
+                     },
+                 ),
+             )
++            if (subagentToolsEnabled) {
++                SettingsGroup(
++                    title = stringResource(R.string.subagents_creation_prompt_title),
++                    items = listOf {
++                        PromptSettingItem(
++                            title = stringResource(R.string.subagents_creation_prompt_title),
++                            description = stringResource(R.string.subagents_creation_prompt_desc),
++                            prompt = subagentCreationPrompt,
++                            onClick = { showCreationPromptDialog = true },
++                            modifier = Modifier.testTag("subagent-creation-prompt"),
++                        )
++                    },
++                )
++            }
+         }
++    }
++
++    if (subagentToolsEnabled && showCreationPromptDialog) {
++        PromptEditDialog(
++            title = stringResource(R.string.subagents_creation_prompt_title),
++            initialPrompt = subagentCreationPrompt,
++            onDismiss = { showCreationPromptDialog = false },
++            onSave = onSubagentCreationPromptChange,
++        )
+     }
+ 
+     if (subagentToolsEnabled && showRecommendedDialog) {

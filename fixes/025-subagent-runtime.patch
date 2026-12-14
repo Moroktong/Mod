@@ -1,0 +1,58 @@
+--- a/app/src/main/java/com/newoether/agora/automation/TaskExecutionEngine.kt
++++ b/app/src/main/java/com/newoether/agora/automation/TaskExecutionEngine.kt
+@@ -35,6 +35,7 @@
+ import com.newoether.agora.viewmodel.RunFinalizationEffectCoordinator
+ import com.newoether.agora.viewmodel.ShellConfirmationController
+ import com.newoether.agora.viewmodel.fallbackConversationTitle
++import com.newoether.agora.viewmodel.narrowedForSubagent
+ import com.newoether.agora.viewmodel.toUiChatMessage
+ import com.newoether.agora.tool.AskUserToolProvider
+ import com.newoether.agora.tool.McpToolProvider
+@@ -364,19 +365,24 @@
+                     )
+                 },
+             )
+-            val taskContext = (contextOverride ?: captured.context).copy(
++            val baseContext = if (contextOverride == null) {
++                captured.context
++            } else {
++                // A subagent inherits the parent's admitted access narrowed by the child's own settings.
++                contextOverride.narrowedForSubagent(captured.context)
++            }
++            val taskContext = baseContext.copy(
+                 conversationId = conversationId,
+                 toolEffectIdentity = null,
+-                todoEnabled = (contextOverride?.todoEnabled ?: true) && captured.context.todoEnabled,
++                todoEnabled = baseContext.todoEnabled,
+                 subagentToolsEnabled = if (contextOverride == null) {
+                     captured.context.subagentToolsEnabled
+                 } else {
+-                    contextOverride.subagentToolsEnabled &&
++                    baseContext.subagentToolsEnabled &&
+                         com.newoether.agora.data.subagentDepthOf(conversation.origin) < contextOverride.subagentMaxDepth
+                 },
+                 accessPastConversations = captured.context.accessPastConversations && contextOverride == null,
+-                // Subagents retain the parent's admitted tools except recursive delegation/history.
+-                automationToolsEnabled = contextOverride?.automationToolsEnabled ?: false,
++                automationToolsEnabled = if (contextOverride == null) false else baseContext.automationToolsEnabled,
+                 foregroundServiceManagedExternally = foregroundServiceManagedExternally,
+             )
+             val generationSnapshot = captured.copy(
+--- a/app/src/main/java/com/newoether/agora/viewmodel/SubagentMessageQueue.kt
++++ b/app/src/main/java/com/newoether/agora/viewmodel/SubagentMessageQueue.kt
+@@ -43,11 +43,12 @@
+             check(captured.conversationId == id && captured.runId == runId) {
+                 "Subagent admission snapshot does not match the queued input"
+             }
+-            val context = parentContext.copy(
++            val narrowed = parentContext.narrowedForSubagent(captured.context)
++            val context = narrowed.copy(
+                 conversationId = id,
+                 toolEffectIdentity = null,
+-                todoEnabled = parentContext.todoEnabled && captured.context.todoEnabled,
+-                subagentToolsEnabled = parentContext.subagentToolsEnabled &&
++                todoEnabled = narrowed.todoEnabled,
++                subagentToolsEnabled = narrowed.subagentToolsEnabled &&
+                     com.newoether.agora.data.subagentDepthOf(child.origin) < parentContext.subagentMaxDepth,
+                 accessPastConversations = false,
+                 foregroundServiceManagedExternally = false,

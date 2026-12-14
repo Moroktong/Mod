@@ -1,0 +1,115 @@
+--- a/app/src/main/java/com/newoether/agora/data/BuiltInPrompts.kt
++++ b/app/src/main/java/com/newoether/agora/data/BuiltInPrompts.kt
+@@ -89,6 +89,19 @@
+             "reproduce secrets, passwords, or other credentials. The summary replaces the entire " +
+             "previous conversation, so anything you omit is lost."
+ 
++    const val SUBAGENT_CREATION_PROMPT =
++        "Creating a subagent costs the child model's context on every turn. Save its tokens: give " +
++            "the child only the tools it actually needs. Before calling agent_spawn, decide which " +
++            "tool groups the task requires and disable the rest with disabled_tool_groups " +
++            "(memory, skills, past_conversations, web, terminal, image, todo, phone, subagent, " +
++            "automation, ask_user, mcp). Unless the task clearly needs otherwise, start the child " +
++            "with the baseline model settings: context_window 262144 (256K tokens; reduce it when " +
++            "the parent window is smaller or the task is narrow), temperature 0.5, " +
++            "context_warning_threshold_percent 100, and thinking_effort equal to or lower than the " +
++            "parent effort. Choose a system_prompt_id only when a specific prompt helps, and add " +
++            "low_context_mode for small simple tasks. A child without unnecessary tools answers " +
++            "faster and cheaper; if the task grows later, send another message to the same subagent."
++
+     const val IMAGE_TRANSCRIPTION_SYSTEM =
+         "You are an image describer. Describe the given image in detail."
+ 
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/data/SubagentCreationPromptSettings.kt
+@@ -0,0 +1,23 @@
++package com.newoether.agora.data
++
++import androidx.datastore.preferences.core.edit
++import androidx.datastore.preferences.core.stringPreferencesKey
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.map
++
++private val SUBAGENT_CREATION_PROMPT = stringPreferencesKey("subagent_creation_prompt")
++
++/** Persisted subagent-creation instruction; missing or blank values use the built-in text. */
++val SettingsManager.subagentCreationPromptFlow: Flow<String>
++    get() = context.dataStore.data.map { prefs ->
++        prefs[SUBAGENT_CREATION_PROMPT]
++            ?.takeIf { it.isNotBlank() }
++            ?: BuiltInPrompts.SUBAGENT_CREATION_PROMPT
++    }
++
++/** Blank input must never persist an empty instruction, so it stores the built-in text. */
++suspend fun SettingsManager.saveSubagentCreationPrompt(prompt: String) {
++    context.dataStore.edit {
++        it[SUBAGENT_CREATION_PROMPT] = prompt.ifBlank { BuiltInPrompts.SUBAGENT_CREATION_PROMPT }
++    }
++}
+--- /dev/null
++++ b/app/src/main/java/com/newoether/agora/data/repository/SubagentCreationPromptSettings.kt
+@@ -0,0 +1,31 @@
++package com.newoether.agora.data.repository
++
++import com.newoether.agora.data.BuiltInPrompts
++import com.newoether.agora.data.saveSubagentCreationPrompt
++import com.newoether.agora.data.subagentCreationPromptFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.launch
++
++/** Hot flows of one repository instance, published exactly once per instance. */
++private class SubagentCreationPromptFlows(repo: SettingsRepository) {
++    val prompt = repo.publication.hot(
++        repo.settingsManager.subagentCreationPromptFlow,
++        BuiltInPrompts.SUBAGENT_CREATION_PROMPT,
++    )
++}
++
++private val subagentCreationPromptFlowsByRepository =
++    java.util.WeakHashMap<SettingsRepository, SubagentCreationPromptFlows>()
++
++private fun SettingsRepository.subagentCreationPromptFlows(): SubagentCreationPromptFlows =
++    synchronized(subagentCreationPromptFlowsByRepository) {
++        subagentCreationPromptFlowsByRepository.getOrPut(this) { SubagentCreationPromptFlows(this) }
++    }
++
++/** Hot, eagerly published view of the user-editable subagent creation instruction. */
++val SettingsRepository.subagentCreationPrompt: StateFlow<String>
++    get() = subagentCreationPromptFlows().prompt
++
++fun SettingsRepository.setSubagentCreationPrompt(prompt: String) = scope.launch {
++    settingsManager.saveSubagentCreationPrompt(prompt)
++}
+--- a/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
++++ b/core/contracts/src/main/java/com/newoether/agora/viewmodel/GenerationContext.kt
+@@ -83,4 +83,13 @@
+     val contextWarningPrompt: String = "",
+     /** User-editable compression instructions delivered to the model before it compresses context. */
+     val contextCompressPrompt: String = "",
++    /** Context window of the spawning conversation in tokens; 0 when unknown. */
++    val subagentParentContextWindow: Int = 0,
++    /** User-editable instruction shown to the model when it creates a subagent. */
++    val subagentCreationPrompt: String = "",
++    /** System prompts the parent may choose for a child through agent_spawn. */
++    val subagentSystemPrompts: List<SubagentSystemPromptOption> = emptyList(),
+ )
++
++/** One selectable system prompt offered to agent_spawn's system_prompt_id argument. */
++data class SubagentSystemPromptOption(val id: String, val title: String)
+--- a/app/src/main/java/com/newoether/agora/data/SettingsContracts.kt
++++ b/app/src/main/java/com/newoether/agora/data/SettingsContracts.kt
+@@ -139,6 +139,8 @@
+     val lowContextModeEnabled: Boolean? = null,
+     /** Tool groups this conversation hides from the model. Null means every group stays on. */
+     val disabledToolGroups: Set<String>? = null,
++    /** Per-conversation context warning threshold in percent; null uses the global setting. */
++    val contextWarningThresholdPercent: Int? = null,
+ ) {
+     fun isAllNull() = contextWindow == null && temperature == null && maxTokens == null && topP == null
+         && frequencyPenalty == null && presencePenalty == null
+@@ -148,4 +150,5 @@
+         && openAiServiceTierEnabled == null && openAiServiceTier == null
+         && webSearchEnabled == null && shellEnabled == null
+         && lowContextModeEnabled == null && disabledToolGroups == null
++        && contextWarningThresholdPercent == null
+ }
