@@ -1,0 +1,107 @@
+--- a/app/src/main/java/com/newoether/agora/tool/SubagentToolProvider.kt
++++ b/app/src/main/java/com/newoether/agora/tool/SubagentToolProvider.kt
+@@ -4,7 +4,9 @@
+ import com.newoether.agora.api.ToolFunction
+ import com.newoether.agora.api.ToolParameters
+ import com.newoether.agora.api.ToolProperty
++import com.newoether.agora.automation.SubagentChildRestrictions
+ import com.newoether.agora.automation.SubagentManager
++import com.newoether.agora.model.ThinkingLevels
+ import com.newoether.agora.viewmodel.GenerationContext
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.serialization.encodeToString
+@@ -18,12 +20,60 @@
+         val recommendation = ctx.subagentRecommendedModel?.takeIf { it in models }?.let {
+             " Recommended model ID: ${Json.encodeToString(it)} (hint only; model_id is still required and may select any available ID)."
+         }.orEmpty()
++        val restrictionHint = buildString {
++            append(" Optional narrowing for the child (the child inherits the parent's access and can only be narrowed): ")
++            if (ctx.subagentParentContextWindow > 0) {
++                append("Parent context window: ${ctx.subagentParentContextWindow} tokens. ")
++            }
++            append("disabled_tool_groups (array of any of: ")
++            append(SessionToolGroup.entries.joinToString(", ") { it.id })
++            append("), context_window (tokens, at most the parent's window), thinking_effort (none or one of ")
++            append(ThinkingLevels.effortValues.joinToString(", "))
++            append("; at most the parent's effort), thinking_budget_tokens (at most the parent's budget), ")
++            append("low_context_mode (true forces Low Context Mode), system_prompt_id (one of the listed system prompt IDs).")
++        }
++        val promptOptions = ctx.subagentSystemPrompts.takeIf { it.isNotEmpty() }?.let { options ->
++            " System prompts available for system_prompt_id: " + buildJsonArray {
++                options.forEach { option ->
++                    add(buildJsonObject {
++                        put("id", option.id)
++                        put("title", option.title)
++                    })
++                }
++            }.toString() + "."
++        }.orEmpty()
++        val creationInstruction = ctx.subagentCreationPrompt.trim().takeIf { it.isNotEmpty() }
++            ?.let { "\n\nSubagent creation instruction: $it" }.orEmpty()
+         return listOfNotNull(
+-            definition("agent_spawn", "Start an isolated subagent asynchronously. It receives only task, never this conversation's history. Available model IDs: ${Json.encodeToString(models)}$recommendation", mapOf(
+-                "name" to ToolProperty("string", "Short subagent name."),
+-                "model_id" to ToolProperty("string", "One exact available model ID; required even when a recommendation is present."),
+-                "task" to ToolProperty("string", "Complete task and all necessary context."),
+-            ), listOf("name", "model_id", "task")),
++            definition(
++                "agent_spawn",
++                "Start an isolated subagent asynchronously. It receives only task, never this conversation's history. " +
++                    "Available model IDs: ${Json.encodeToString(models)}$recommendation$restrictionHint$promptOptions$creationInstruction",
++                mapOf(
++                    "name" to ToolProperty("string", "Short subagent name."),
++                    "model_id" to ToolProperty("string", "One exact available model ID; required even when a recommendation is present."),
++                    "task" to ToolProperty("string", "Complete task and all necessary context."),
++                    "disabled_tool_groups" to ToolProperty(
++                        "array",
++                        "Optional. Tool groups disabled for the child in addition to the parent's restrictions.",
++                        items = ToolProperty("string", "Tool group id"),
++                    ),
++                    "context_window" to ToolProperty("integer", "Optional. Child context window in tokens; must not exceed the parent's."),
++                    "temperature" to ToolProperty("number", "Optional. Child sampling temperature, 0 to 2."),
++                    "context_warning_threshold_percent" to ToolProperty(
++                        "integer",
++                        "Optional. Child context warning threshold in percent (50-100).",
++                    ),
++                    "thinking_effort" to ToolProperty(
++                        "string",
++                        "Optional. Child reasoning effort: none, ${ThinkingLevels.effortValues.joinToString(", ")}; must not exceed the parent's.",
++                    ),
++                    "thinking_budget_tokens" to ToolProperty("integer", "Optional. Child thinking token budget; must not exceed the parent's."),
++                    "low_context_mode" to ToolProperty("boolean", "Optional. true forces Low Context Mode for the child."),
++                    "system_prompt_id" to ToolProperty("string", "Optional. System prompt ID from the description list; omitted inherits the parent's prompt."),
++                ),
++                listOf("name", "model_id", "task"),
++            ),
+             definition("agent_send_message", "Queue a follow-up for an idle or busy subagent belonging to this conversation. Returns a queued item receipt; does not interrupt its active Provider or tool pass.", mapOf(
+                 "agent_id" to ToolProperty("string", "Subagent conversation ID."),
+                 "message" to ToolProperty("string", "Complete follow-up instruction."),
+@@ -59,8 +109,27 @@
+                 require(modelId in ctx.subagentModelIds.orEmpty()) {
+                     "model_id must be an available model ID from this request"
+                 }
++                val restrictions = SubagentChildRestrictions(
++                    disabledToolGroups = (args["disabled_tool_groups"] as? JsonArray)
++                        ?.mapNotNull { element ->
++                            (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
++                        }
++                        ?.filter { it.isNotEmpty() }
++                        ?.toSet()
++                        .orEmpty(),
++                    contextWindow = (args["context_window"] as? JsonPrimitive)?.intOrNull,
++                    temperature = (args["temperature"] as? JsonPrimitive)?.floatOrNull,
++                    contextWarningThresholdPercent =
++                        (args["context_warning_threshold_percent"] as? JsonPrimitive)?.intOrNull,
++                    thinkingEffort = (args["thinking_effort"] as? JsonPrimitive)
++                        ?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() },
++                    thinkingBudgetTokens = (args["thinking_budget_tokens"] as? JsonPrimitive)?.intOrNull,
++                    lowContextMode = (args["low_context_mode"] as? JsonPrimitive)?.booleanOrNull == true,
++                    systemPromptId = (args["system_prompt_id"] as? JsonPrimitive)
++                        ?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() },
++                )
+                 buildJsonObject {
+-                    put("agent_id", manager.spawn(string("name"), modelId, string("task"), ctx))
++                    put("agent_id", manager.spawn(string("name"), modelId, string("task"), ctx, restrictions))
+                     put("status", "started")
+                 }.toString()
+             }
