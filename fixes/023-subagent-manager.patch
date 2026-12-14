@@ -1,0 +1,41 @@
+--- a/app/src/main/java/com/newoether/agora/automation/SubagentManager.kt
++++ b/app/src/main/java/com/newoether/agora/automation/SubagentManager.kt
+@@ -51,7 +51,10 @@
+     private val deliveries = mutableMapOf<String, Job>()
+     private val dirtyParents = mutableSetOf<String>()
+ 
+-    suspend fun spawn(name: String, modelId: String, task: String, ctx: GenerationContext): String {
++    suspend fun spawn(
++        name: String, modelId: String, task: String, ctx: GenerationContext,
++        restrictions: SubagentChildRestrictions = SubagentChildRestrictions(),
++    ): String {
+         val identity = authorized(ctx)
+         require(name.isNotBlank() && task.isNotBlank()) { "name and task are required" }
+         require(modelId in ctx.subagentModelIds.orEmpty()) {
+@@ -66,10 +69,16 @@
+         require(depth <= ctx.subagentMaxDepth) {
+             "Subagent nesting depth limit reached (max ${ctx.subagentMaxDepth})"
+         }
++        val childSettings = buildChildConversationSettings(
++            parentSettings = settings.conversationSettings.value[parent.id],
++            restrictions = restrictions,
++            settings = settings,
++        )
+         val id = UUID.randomUUID().toString()
+         val child = ChatEntity(
+             id = id, title = name.trim(), modelId = modelId,
+-            systemPromptId = parent.systemPromptId, origin = subagentOriginForDepth(depth),
++            systemPromptId = restrictions.systemPromptId ?: parent.systemPromptId,
++            origin = subagentOriginForDepth(depth),
+             parentConversationId = parent.id,
+         )
+         val releaseAdmission = coordinator.reserveSubagentGeneration(parent.id, id)
+@@ -77,7 +86,7 @@
+             scope.coroutineContext.ensureActive()
+             conversations.createSubagent(
+                 identity, child,
+-                settings.conversationSettings.value[parent.id]?.let { Json.encodeToString(it) },
++                childSettings.takeUnless { it.isAllNull() }?.let { Json.encodeToString(it) },
+                 maxSubagents = settings.getSubagentMaxTotal(),
+             )
+             currentCoroutineContext().ensureActive()
