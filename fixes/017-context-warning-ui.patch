@@ -1,0 +1,172 @@
+diff --git a/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt b/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt
+--- a/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt
++++ b/app/src/main/java/com/newoether/agora/ui/settings/SettingsContextPage.kt
+@@ -9,6 +9,7 @@
+ import androidx.compose.material.icons.rounded.Compress
+ import androidx.compose.material.icons.rounded.Memory
+ import androidx.compose.material.icons.rounded.Visibility
++import androidx.compose.material.icons.rounded.Warning
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.Alignment
+@@ -23,6 +24,14 @@
+ import com.newoether.agora.data.modelDisplayName
+ import com.newoether.agora.data.modelProviderNameShown
+ import com.newoether.agora.data.providerDisplayName
++import com.newoether.agora.data.repository.contextCompressPrompt
++import com.newoether.agora.data.repository.contextWarningEnabled
++import com.newoether.agora.data.repository.contextWarningPrompt
++import com.newoether.agora.data.repository.contextWarningThresholdPercent
++import com.newoether.agora.data.repository.setContextCompressPrompt
++import com.newoether.agora.data.repository.setContextWarningEnabled
++import com.newoether.agora.data.repository.setContextWarningPrompt
++import com.newoether.agora.data.repository.setContextWarningThresholdPercent
+ import com.newoether.agora.model.ModelId
+ import com.newoether.agora.model.ContextBudget
+ import com.newoether.agora.ui.common.PersistedSliderFeedbackGate
+@@ -39,6 +48,11 @@
+         viewModel.settings.contextCompactThresholdPercent.collectAsState()
+     val compactModel by viewModel.settings.contextCompactModel.collectAsState()
+     val compactPrompt by viewModel.settings.contextCompactPrompt.collectAsState()
++    val warningEnabled by viewModel.settings.contextWarningEnabled.collectAsState()
++    val warningThreshold by
++        viewModel.settings.contextWarningThresholdPercent.collectAsState()
++    val warningPrompt by viewModel.settings.contextWarningPrompt.collectAsState()
++    val compressPrompt by viewModel.settings.contextCompressPrompt.collectAsState()
+     val preserveSystemPrompt by viewModel.settings.contextCompactPreserveSystemPrompt.collectAsState()
+     val retainCount by viewModel.settings.contextCompactRetainCount.collectAsState()
+     val enabledModels by viewModel.settings.enabledModels.collectAsState()
+@@ -48,6 +62,8 @@
+     val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+     var modelDialog by remember { mutableStateOf(false) }
+     var promptDialog by remember { mutableStateOf(false) }
++    var warningPromptDialog by remember { mutableStateOf(false) }
++    var compressPromptDialog by remember { mutableStateOf(false) }
+ 
+     CollapsingSettingsScaffold(
+         title = stringResource(R.string.context_title),
+@@ -282,6 +298,101 @@
+                     }
+                 },
+             )
++            SettingsGroup(
++                title = stringResource(R.string.context_warning_title),
++                items = buildList {
++                    add {
++                        SettingsItem(
++                            headlineContent = {
++                                Text(stringResource(R.string.context_warning_enabled))
++                            },
++                            supportingContent = {
++                                Text(stringResource(R.string.context_warning_enabled_desc))
++                            },
++                            leadingContent = {
++                                Icon(
++                                    Icons.Rounded.Warning,
++                                    null,
++                                    tint = MaterialTheme.colorScheme.primary,
++                                )
++                            },
++                            trailingContent = {
++                                Switch(
++                                    checked = warningEnabled,
++                                    onCheckedChange = viewModel.settings::setContextWarningEnabled,
++                                )
++                            },
++                            modifier = Modifier.clickable {
++                                viewModel.settings.setContextWarningEnabled(!warningEnabled)
++                            },
++                        )
++                    }
++                    if (warningEnabled) {
++                        add {
++                            val sliderGate = remember {
++                                PersistedSliderFeedbackGate(
++                                    initialPersisted = warningThreshold,
++                                    toDisplay = { it.toFloat() },
++                                )
++                            }
++                            LaunchedEffect(warningThreshold) {
++                                sliderGate.reconcile(warningThreshold)
++                            }
++                            val draft = sliderGate.displayed
++                            ContextSliderItem(
++                                icon = Icons.Rounded.Warning,
++                                label = stringResource(R.string.context_warning_threshold),
++                                description = stringResource(
++                                    R.string.context_warning_threshold_desc,
++                                ),
++                                displayValue = "${draft.toInt()}%",
++                                sliderValue = draft,
++                                valueRange = 50f..100f,
++                                steps = 0,
++                                onValueChange = {
++                                    sliderGate.updateFromGesture(kotlin.math.round(it))
++                                },
++                                onValueChangeFinished = {
++                                    val committed = draft.toInt().coerceIn(50, 100)
++                                    if (committed != warningThreshold) {
++                                        sliderGate.expectPersisted(
++                                            committed,
++                                            committed.toFloat(),
++                                        )
++                                        viewModel.settings
++                                            .setContextWarningThresholdPercent(committed)
++                                    } else {
++                                        sliderGate.settleWithoutWrite(
++                                            warningThreshold,
++                                            committed.toFloat(),
++                                        )
++                                    }
++                                },
++                            )
++                        }
++                        add {
++                            PromptSettingItem(
++                                title = stringResource(R.string.context_warning_prompt),
++                                description = stringResource(
++                                    R.string.context_warning_prompt_desc,
++                                ),
++                                prompt = warningPrompt,
++                                onClick = { warningPromptDialog = true },
++                            )
++                        }
++                        add {
++                            PromptSettingItem(
++                                title = stringResource(R.string.context_compress_prompt),
++                                description = stringResource(
++                                    R.string.context_compress_prompt_desc,
++                                ),
++                                prompt = compressPrompt,
++                                onClick = { compressPromptDialog = true },
++                            )
++                        }
++                    }
++                },
++            )
+         }
+         if (showDocFab) { Spacer(modifier = Modifier.height(80.dp)) }
+     }
+@@ -340,6 +451,22 @@
+             initialPrompt = compactPrompt,
+             onDismiss = { promptDialog = false },
+             onSave = viewModel.settings::setContextCompactPrompt,
++        )
++    }
++    if (warningPromptDialog) {
++        PromptEditDialog(
++            title = stringResource(R.string.context_warning_prompt),
++            initialPrompt = warningPrompt,
++            onDismiss = { warningPromptDialog = false },
++            onSave = { value -> viewModel.settings.setContextWarningPrompt(value) },
++        )
++    }
++    if (compressPromptDialog) {
++        PromptEditDialog(
++            title = stringResource(R.string.context_compress_prompt),
++            initialPrompt = compressPrompt,
++            onDismiss = { compressPromptDialog = false },
++            onSave = { value -> viewModel.settings.setContextCompressPrompt(value) },
+         )
+     }
+ }
