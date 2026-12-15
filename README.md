@@ -4,10 +4,10 @@ Personal, unofficial modification of **Agora** — https://github.com/newo-ether
 
 ## Download
 
-**Latest build: [build 18](https://github.com/Moroktong/Mod/releases/tag/build-18)** (2026-12-15)
+**Latest build: [build 19](https://github.com/Moroktong/Mod/releases/tag/build-19)** (2026-12-15)
 
-- **APK:** [agora-rs-mod-18.apk](https://github.com/Moroktong/Mod/releases/download/build-18/agora-rs-mod-18.apk) — 69 891 068 bytes, sha256 `d18632bb04a1ca35b692e586261db34ec9cd6b7edd670ba2460e96acc4fed16c`
-- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-18/source.tar.gz)
+- **APK:** [agora-rs-mod-19.apk](https://github.com/Moroktong/Mod/releases/download/build-19/agora-rs-mod-19.apk) — 69 893 288 bytes, sha256 `3596f0214a2514074c2162dc4b565409aa5bcb79471713d1bd3c7e10eba2de83`
+- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-19/source.tar.gz)
 - **All releases:** https://github.com/Moroktong/Mod/releases
 
 Every release is cumulative: it already contains all changes from the earlier builds.
@@ -69,6 +69,13 @@ A hierarchy template is a named tree of **cells** with dotted ids (`0`, `1`, `1.
 
 - The chat tool list (the dialog with the switches for the tools sent to the model) now has a switch for every **individual tool**, not only per group. Switched-off tools are not sent to the model; subagents inherit those settings, and `agent_spawn.disabled_tools` narrows them further.
 - Every tool description ends with `Token cost: ~N tokens of context per request.`, priced with the conversation's own cost model, so the model can weigh tool weight when it decides which tools to disable for a subagent.
+
+### 7. Per-tool catalog with token costs in `agent_spawn` (implemented, build 19)
+
+- The `agent_spawn` description now ends with the list of **every tool this session actually offers the model** instead of the static list of all group ids: tool name, `~N tokens` of context per request and a one-sentence usage brief, tagged with the group id in brackets (`- [terminal] shell_exec (~145 tokens): ...`). Tools hidden from the session by its groups, feature switches, per-tool switches or allowlist are not listed, so the AI sees exactly its own tools.
+- With that list the model can turn single tools off with `disabled_tools` or whole groups with `disabled_tool_groups`. A child inherits the parent's tools by default, and narrowing can only turn tools off — nothing can be enabled.
+- Context-tool access is inherited by intersection too, so a child never gains a tool class its parent lacks.
+- The built-in subagent creation instruction points to that list instead of enumerating all tool groups; the reported cost of `agent_spawn` itself is measured with the catalog included.
 
 ## Build
 
