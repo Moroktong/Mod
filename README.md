@@ -2,13 +2,23 @@
 
 Personal, unofficial modification of **Agora** — https://github.com/newo-ether/Agora
 
+## Download
+
+**Latest build: [build 18](https://github.com/Moroktong/Mod/releases/tag/build-18)** (2026-12-15)
+
+- **APK:** [agora-rs-mod-18.apk](https://github.com/Moroktong/Mod/releases/download/build-18/agora-rs-mod-18.apk) — 69 891 068 bytes, sha256 `d18632bb04a1ca35b692e586261db34ec9cd6b7edd670ba2460e96acc4fed16c`
+- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-18/source.tar.gz)
+- **All releases:** https://github.com/Moroktong/Mod/releases
+
+Every release is cumulative: it already contains all changes from the earlier builds.
+
 ## What this is
 
 - **A personal modification created with the help of AI.** The repository owner defines the features, AI assistants write the code, and the owner reviews and accepts the result. It is not a product, not a fork with a community, and not an official Agora release.
 - **Not affiliated with or endorsed by** the Agora project. The Agora name, logo and screenshots belong to their authors.
 - **License:** GNU GPL v3.0 (see the upstream `LICENSE`). Corresponding source is shipped with every release.
 - **Upstream commit:** `911da39204ec1656cf90fc12f6a2ccd071dcef8c`
-- **Changes:** `recursive-subagents.patch` and `fixes/*.patch`, applied on top of the pinned upstream commit by the build workflow.
+- **Changes:** `recursive-subagents.patch.b64` and the patch bundles in `fixes/` (plain `*.patch` files plus `buildNN.b64.tar.gz.part*` bundles), applied on top of the pinned upstream commit by the build workflow.
 - **Application ID:** `com.newoether.agora.rs.mod` — installs alongside the official Agora app and alongside the earlier "Agora RS" build.
 - **Label:** "Agora RS Mod" — renamed so the build cannot be mistaken for an official release.
 - Signed with a debug key — not for store distribution.
@@ -40,9 +50,29 @@ The app itself warns the model before the context window fills up, so the AI doe
 - Once the estimated context reaches the threshold, every provider request while above it gets an API-only notice (not persisted in the database): rendered warning + compression instructions. The AI is told to finish urgent tasks, save results, then write the handoff summary with `compress_context` and apply it with `clear_context`.
 - The warning disappears automatically after compaction; disabled during compact and Low Context generations.
 
+### 4. Subagent creation instruction and child restrictions (implemented, build 15)
+
+- **Settings → Subagents → Subagent creation instruction** — editable text appended to the `agent_spawn` tool description. The built-in text tells the AI to save the child model's context: disable the tool groups the task does not need, start from baseline model settings, use a system prompt only when it helps. A blank value falls back to the built-in text.
+- `agent_spawn` accepts optional narrowing for the new child: `disabled_tool_groups`, `disabled_tools`, `context_window`, `temperature`, `thinking_effort`, `thinking_budget_tokens`, `low_context_mode`, `system_prompt_id`, `context_warning_threshold_percent`. Access can only shrink: disabled groups and tools are inherited and allowlists intersect. Unknown tool group ids and unknown system prompt ids fail the call.
+
+### 5. Subagent hierarchy (implemented, builds 16 and 18)
+
+A hierarchy template is a named tree of **cells** with dotted ids (`0`, `1`, `1.1`, `1.2.1`, ...): `1` is a slot for a child of the root conversation, `1.1` is a slot for a child of a subagent sitting in `1`, and so on. One subagent per cell; an occupied cell cannot be reused; deleting a subagent frees its cell.
+
+- **Settings → Subagents → Hierarchy templates** — create a template and add top-level cells and child cells. A cell can set: title, cell instruction (prepended to the subagent's first task), call instruction for the parent, fixed model, **locked** (the parent cannot override any of the cell's settings), tool groups, per-tool checkboxes, "Allow new tools", context window, temperature, thinking effort, thinking budget, Low Context Mode, system prompt, context warning threshold.
+- **Per-tool tools and "Allow new tools".** Every built-in tool has its own checkbox in the cell. With "Allow new tools" on (default) the cell lists the tools disabled for it. With it off the cell is a strict allowlist: only the tools checked in the cell stay available, and everything the cell does not list — including tools added in later builds — is switched off.
+- **Import / export.** Export saves the template as a `.json` file through the system save dialog (the text can also be copied). Import reads a `.json` file picked in the system file picker or pasted JSON (one template or an array); existing templates are kept, id conflicts get new ids.
+- **Duplicate** copies a cell together with its whole branch of child cells under the next free id and inserts the copy right after the original.
+- **Using a template:** in a root chat open the composer menu (⋯) → **Advanced settings** → **Subagent hierarchy** → choose a template (subagent tools must be enabled). The model then sees the available cells in the `agent_spawn` description (`cell_id`, `title`, `locked`, `occupied`, `model_id`, `config`, `call_instruction`) and passes `cell_id`; omitting it picks the first free cell. Only the root chat can fill top-level cells, and a subagent in cell `1` may fill only cells `1.x`. Locked cells keep their own configuration; the parent's narrowing arguments do not apply to them.
+
+### 6. Per-tool switches and tool token costs (implemented, build 17)
+
+- The chat tool list (the dialog with the switches for the tools sent to the model) now has a switch for every **individual tool**, not only per group. Switched-off tools are not sent to the model; subagents inherit those settings, and `agent_spawn.disabled_tools` narrows them further.
+- Every tool description ends with `Token cost: ~N tokens of context per request.`, priced with the conversation's own cost model, so the model can weigh tool weight when it decides which tools to disable for a subagent.
+
 ## Build
 
-`.github/workflows/build-apk.yml` clones upstream at the pinned commit, applies the patches, builds `assembleFdroidRelease` and publishes the APK plus a source archive to Releases.
+`.github/workflows/build-apk.yml` clones upstream at the pinned commit, applies `recursive-subagents.patch.b64`, all plain `fixes/*.patch` files and every `fixes/buildNN.b64.tar.gz.part*` bundle, builds `assembleFdroidRelease` and publishes the APK plus a source archive to Releases.
 
 ## Source
 
