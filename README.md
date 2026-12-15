@@ -4,10 +4,10 @@ Personal, unofficial modification of **Agora** — https://github.com/newo-ether
 
 ## Download
 
-**Latest build: [build 21](https://github.com/Moroktong/Mod/releases/tag/build-21)** (2026-12-15)
+**Latest build: [build 24](https://github.com/Moroktong/Mod/releases/tag/build-24)** (2026-12-15)
 
-- **APK:** [agora-rs-mod-21.apk](https://github.com/Moroktong/Mod/releases/download/build-21/agora-rs-mod-21.apk) — 69 917 516 bytes, sha256 `88eca5844e5d833d67e521d7337a119103f766daacc67fa7249aa66658366043`
-- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-21/source.tar.gz)
+- **APK:** [agora-rs-mod-24.apk](https://github.com/Moroktong/Mod/releases/download/build-24/agora-rs-mod-24.apk) — 69 938 004 bytes, sha256 `ed74829d379467916cc56b58d5dc57da7b775e246443ac4e0d8a64988703dde8`
+- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-24/source.tar.gz)
 - **All releases:** https://github.com/Moroktong/Mod/releases
 
 Every release is cumulative: it already contains all changes from the earlier builds.
@@ -92,6 +92,19 @@ The model can keep detailed notes about a task outside the context window, in **
 - **Per-cell hierarchy setup.** A subagent hierarchy cell gained the same four fields: cold memory *inherit / on / off*, cells limit, cell size and a cell-specific instruction. They are applied as the child's own cold memory store (keyed by the child's conversation), so a subagent's cold memory can be prepared up front in the template, including for subagents that are spawned many levels deep.
 - The `agent_spawn` cell summary reports these settings (`cold_memory: on|off`, `cold_memory_max_cells`, `cold_memory_max_tokens_per_cell`, `cold_memory_prompt is set`) so the model can see a child's memory budget when it plans the delegation.
 - A subagent's cold memory is now decided by the child's own settled settings (its chat overrides or its hierarchy cell) instead of being forced to intersect with the parent's switch.
+
+### 10. Multi-part file_write and larger shell payloads (implemented, build 23)
+
+- `file_write` takes `append=true`: the content is added to the end of an existing file instead of replacing it, a missing file is created, and the result reports `"appended": true`. A model whose single response is smaller than the file writes the first part, then appends the rest in order; an append that would push the whole file past the write limit is refused.
+- `shell_exec` accepts commands up to 256 KB UTF-8 (was 64 KB) and retains up to 2 MB of output per call.
+- One `file_write` call still writes at most 1 MB in total.
+
+### 11. Per-model limits for custom models (implemented, build 24)
+
+- **Settings → Models → Add / Edit Custom Model** has two optional numeric fields: **Max response tokens** and **Max file_write size, KB**. Blank or 0 keeps the app defaults, so already added models behave as before.
+- The response limit is a ceiling: the request budget (a chat override or the global default) is clamped to it, and when nothing else sets a budget, the model's own number is used.
+- The write limit caps one `file_write` payload for that model (the app-wide 1 MB limit is never exceeded) and is named in the `file_write` description the model receives, so it can plan the split.
+- Renaming a custom model keeps its limits; deleting the model drops them.
 
 ## Build
 
