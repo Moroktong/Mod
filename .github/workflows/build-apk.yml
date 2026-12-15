@@ -56,15 +56,17 @@ jobs:
             echo "applying $f"
             git apply -p1 --verbose "$f"
           done
-          parts=(../recipe/fixes/*.b64.tar.gz.part*)
-          if [ ${#parts[@]} -gt 0 ]; then
+          for first in ../recipe/fixes/*.b64.tar.gz.part00; do
+            bundle="${first%00}"
+            parts=("${bundle}"*)
+            echo "bundle $first has ${#parts[@]} parts"
             rm -rf /tmp/fixbundle && mkdir -p /tmp/fixbundle
             cat "${parts[@]}" | base64 -d | tar xzf - -C /tmp/fixbundle
             for f in /tmp/fixbundle/*.patch; do
               echo "applying bundled $f"
               git apply -p1 --verbose "$f"
             done
-          fi
+          done
           # GPL: a modified build must not imply it is official.
           sed -i -e 's|<string name="app_name">Agora</string>|<string name="app_name">Agora RS Mod</string>|' \
             -e 's|<string name="app_name">Agora RS</string>|<string name="app_name">Agora RS Mod</string>|' \
