@@ -4,10 +4,10 @@ Personal, unofficial modification of **Agora** — https://github.com/newo-ether
 
 ## Download
 
-**Latest build: [build 19](https://github.com/Moroktong/Mod/releases/tag/build-19)** (2026-12-15)
+**Latest build: [build 21](https://github.com/Moroktong/Mod/releases/tag/build-21)** (2026-12-15)
 
-- **APK:** [agora-rs-mod-19.apk](https://github.com/Moroktong/Mod/releases/download/build-19/agora-rs-mod-19.apk) — 69 893 288 bytes, sha256 `3596f0214a2514074c2162dc4b565409aa5bcb79471713d1bd3c7e10eba2de83`
-- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-19/source.tar.gz)
+- **APK:** [agora-rs-mod-21.apk](https://github.com/Moroktong/Mod/releases/download/build-21/agora-rs-mod-21.apk) — 69 917 516 bytes, sha256 `88eca5844e5d833d67e521d7337a119103f766daacc67fa7249aa66658366043`
+- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-21/source.tar.gz)
 - **All releases:** https://github.com/Moroktong/Mod/releases
 
 Every release is cumulative: it already contains all changes from the earlier builds.
@@ -76,6 +76,22 @@ A hierarchy template is a named tree of **cells** with dotted ids (`0`, `1`, `1.
 - With that list the model can turn single tools off with `disabled_tools` or whole groups with `disabled_tool_groups`. A child inherits the parent's tools by default, and narrowing can only turn tools off — nothing can be enabled.
 - Context-tool access is inherited by intersection too, so a child never gains a tool class its parent lacks.
 - The built-in subagent creation instruction points to that list instead of enumerating all tool groups; the reported cost of `agent_spawn` itself is measured with the catalog included.
+
+### 8. Chat cold memory (implemented, build 20)
+
+The model can keep detailed notes about a task outside the context window, in **memory cells** of its own chat, and read them back after the context is compressed:
+
+- Tools `cold_memory_list`, `cold_memory_read`, `cold_memory_write` and `cold_memory_delete`. A cell has a short name and a body; its index (name, size, short preview) is frozen into the prompt template together with the system prompt, so the model keeps seeing its notes against one steady prompt during a run and after compaction.
+- **Settings → Context → Chat cold memory**: switch **Cold memory** (on by default), **Memory cells** (1–40, default 12), **Cell size** (200–8000 tokens, default 2000) and the editable cold memory instruction. When every cell is taken, the model is told to merge related cells before writing a new one.
+- Each cell has its own conversation: no other chat or subagent can read or write these cells.
+- Composer menu (⋯) → **Chat cold memory** lists this chat's cells with their size and lets the owner open or delete one.
+
+### 9. Cold memory per chat and per hierarchy cell (implemented, build 21)
+
+- **Per-chat overrides.** The composer menu screen **Chat cold memory** now sets the chat's own switch, **Memory cells**, **Cell size** and instruction prompt on top of the global values; anything left unset follows Settings → Context, a blank prompt falls back to the global instruction, and **Reset to the global settings** clears every override. The frozen cell index, the `cold_memory_*` tools and the context projection all use the chat's effective values.
+- **Per-cell hierarchy setup.** A subagent hierarchy cell gained the same four fields: cold memory *inherit / on / off*, cells limit, cell size and a cell-specific instruction. They are applied as the child's own cold memory store (keyed by the child's conversation), so a subagent's cold memory can be prepared up front in the template, including for subagents that are spawned many levels deep.
+- The `agent_spawn` cell summary reports these settings (`cold_memory: on|off`, `cold_memory_max_cells`, `cold_memory_max_tokens_per_cell`, `cold_memory_prompt is set`) so the model can see a child's memory budget when it plans the delegation.
+- A subagent's cold memory is now decided by the child's own settled settings (its chat overrides or its hierarchy cell) instead of being forced to intersect with the parent's switch.
 
 ## Build
 
