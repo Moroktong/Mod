@@ -1,13 +1,13 @@
-# Agora — personal AI-built modification ("Agora RS Mod")
+# Agora MT — personal AI-built modification of Agora
 
 Personal, unofficial modification of **Agora** — https://github.com/newo-ether/Agora
 
 ## Download
 
-**Latest build: [build 24](https://github.com/Moroktong/Mod/releases/tag/build-24)** (2026-12-15)
+**Latest build: [build 25](https://github.com/Moroktong/Mod/releases/tag/build-25)** (2026-12-15)
 
-- **APK:** [agora-rs-mod-24.apk](https://github.com/Moroktong/Mod/releases/download/build-24/agora-rs-mod-24.apk) — 69 938 004 bytes, sha256 `ed74829d379467916cc56b58d5dc57da7b775e246443ac4e0d8a64988703dde8`
-- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-24/source.tar.gz)
+- **APK:** [agora-mt-25.apk](https://github.com/Moroktong/Mod/releases/download/build-25/agora-mt-25.apk) — 69 948 200 bytes, sha256 `001e913ddefcc4e76298bb6c4bc64af2aeefd9e198e39d4ddb778292b1a73896`
+- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-25/source.tar.gz)
 - **All releases:** https://github.com/Moroktong/Mod/releases
 
 Every release is cumulative: it already contains all changes from the earlier builds.
@@ -19,8 +19,8 @@ Every release is cumulative: it already contains all changes from the earlier bu
 - **License:** GNU GPL v3.0 (see the upstream `LICENSE`). Corresponding source is shipped with every release.
 - **Upstream commit:** `911da39204ec1656cf90fc12f6a2ccd071dcef8c`
 - **Changes:** `recursive-subagents.patch.b64` and the patch bundles in `fixes/` (plain `*.patch` files plus `buildNN.b64.tar.gz.part*` bundles), applied on top of the pinned upstream commit by the build workflow.
-- **Application ID:** `com.newoether.agora.rs.mod` — installs alongside the official Agora app and alongside the earlier "Agora RS" build.
-- **Label:** "Agora RS Mod" — renamed so the build cannot be mistaken for an official release.
+- **Application ID:** `com.newoether.agora.rs.mod` — unchanged by the rename to Agora MT, so the app installs over earlier builds of this mod and keeps its data; it also installs alongside the official Agora app and the earlier "Agora RS" build.
+- **Label:** "Agora MT" (formerly "Agora RS Mod") — renamed so the build cannot be mistaken for an official release; the APK file is named `agora-mt-NN.apk`.
 - Signed with a debug key — not for store distribution.
 
 ## Features added by the maintainer
@@ -99,12 +99,23 @@ The model can keep detailed notes about a task outside the context window, in **
 - `shell_exec` accepts commands up to 256 KB UTF-8 (was 64 KB) and retains up to 2 MB of output per call.
 - One `file_write` call still writes at most 1 MB in total.
 
-### 11. Per-model limits for custom models (implemented, build 24)
+### 11. Per-model limits (implemented, builds 24 and 25)
 
-- **Settings → Models → Add / Edit Custom Model** has two optional numeric fields: **Max response tokens** and **Max file_write size, KB**. Blank or 0 keeps the app defaults, so already added models behave as before.
-- The response limit is a ceiling: the request budget (a chat override or the global default) is clamped to it, and when nothing else sets a budget, the model's own number is used.
+- **Settings → Models → Add / Edit Custom Model** has two optional numeric fields: **Max response tokens** and **Max file_write size, KB**, plus the history switch described in section 12. Blank or 0 keeps the app defaults, so already added models behave as before.
+- Models fetched from the provider list get the same limits through the limits button (sliders icon) on the model row, which opens the **Model limits** dialog.
+- The response limit is a ceiling: the request budget (a chat override or the global default) is clamped to it, and when nothing else sets a budget, the model's own number is used. The WebUI chat composer shows the same clamped default.
 - The write limit caps one `file_write` payload for that model (the app-wide 1 MB limit is never exceeded) and is named in the `file_write` description the model receives, so it can plan the split.
+- Limits travel with the settings export/import (`modelLimits` entry) and are cleared together with the settings reset.
 - Renaming a custom model keeps its limits; deleting the model drops them.
+
+### 12. Optional trimming of big tool payloads in history (implemented, build 25)
+
+- When a conversation grows, old tool calls stay in every provider request: a 200 KB `file_write` argument or a 2 MB `shell_exec` log is re-sent again and again. The app now shortens that copy while the request is being assembled — the chat, exports and search keep the complete text, the database is untouched.
+- **What is shortened:** a tool-call argument string longer than 8 KB is replaced by a short placeholder naming the field and its size; a tool result longer than 8 KB keeps its **first 2 000** and **last 4 000** characters with a placeholder in between, so the start of the output and the tail of a build log both survive.
+- **Never touched:** the newest tool round (what the model just read or wrote) and every `cold_memory_read` / `cold_memory_list` result, so memory notes are never truncated. Old rows without a tool call id keep their arguments untouched (their wire id is derived from the argument text).
+- **Appending writes:** for `file_write` / `cold_memory_write` with `append=true` the placeholder keeps the **last 1 000 characters** of the chunk, so the model can continue from the exact character where it stopped.
+- The switch is **per model**: **Settings → Models** → the limits dialog has **Trim big tool payloads in history** (on by default). Turning it off sends the complete payloads to that model.
+- The token estimate, the context-usage indicator and the compactor see the same trimmed copy, so the budget numbers match what is really sent.
 
 ## Build
 
