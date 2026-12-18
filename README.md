@@ -4,10 +4,10 @@ Personal, unofficial modification of **Agora** — https://github.com/newo-ether
 
 ## Download
 
-**Latest build: [build 43](https://github.com/Moroktong/Mod/releases/tag/build-43)** (2026-12-18)
+**Latest build: [build 44](https://github.com/Moroktong/Mod/releases/tag/build-44)** (2026-12-18)
 
-- **APK:** [agora-mt-43.apk](https://github.com/Moroktong/Mod/releases/download/build-43/agora-mt-43.apk) — 69 981 484 bytes, sha256 `bc2087c34ae6a053a8510edea61154c165db1dc3f2832f6b1c95668f2544528f`
-- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-43/source.tar.gz) — 32 016 703 bytes, sha256 `25324fc37c13366700c99ccc98bd0d536b186dfd49dd77d5e8dafbf19c571e77`
+- **APK:** [agora-mt-44.apk](https://github.com/Moroktong/Mod/releases/download/build-44/agora-mt-44.apk) — 69 983 108 bytes, sha256 `fc615af958f29e29425bbc12a42eadb8720fdb33c3ce778e3490b46381071f51`
+- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-44/source.tar.gz) — 32 016 850 bytes, sha256 `3cae4b80e7e540fff573140f66dbd0d89bd30ce8b311b61af90611048c00fa76`
 - **All releases:** https://github.com/Moroktong/Mod/releases
 
 Every release is cumulative: it already contains all changes from the earlier builds.
@@ -19,9 +19,9 @@ Every release is cumulative: it already contains all changes from the earlier bu
 - **License:** GNU GPL v3.0 (see the upstream `LICENSE`). Corresponding source is shipped with every release.
 - **Upstream commit:** `911da39204ec1656cf90fc12f6a2ccd071dcef8c`
 - **Changes:** `recursive-subagents.patch.b64` and the patch bundles in `fixes/` (plain `*.patch` files plus `buildNN.b64.tar.gz.part*` bundles), applied on top of the pinned upstream commit by the build workflow.
-- **Application ID:** `com.newoether.agora.mt` — since build 43 an independent app: it installs alongside earlier builds of this mod with `com.newoether.agora.rs.mod` (they stay installed and are not updated) and alongside the official Agora app and the earlier "Agora RS" build.
+- **Application ID:** `com.newoether.agora.mt` — a separate app; since build 44 it is signed with the committed public debug keystore (`signing/debug.keystore.b64`), so builds 44+ install as updates over each other. Earlier builds of this mod with `com.newoether.agora.rs.mod` stay separate and are not updated; build 43 of `com.newoether.agora.mt` used a lost throwaway key and must be uninstalled once before installing build 44+.
 - **Label:** "Agora MT" (formerly "Agora RS Mod") — renamed so the build cannot be mistaken for an official release; the APK file is named `agora-mt-NN.apk`.
-- Signed with a debug key — not for store distribution; since build 43 the key is cached between builds, so later builds of `com.newoether.agora.mt` install as updates.
+- Signed with the committed debug key — not for store distribution; builds 44+ share it and update in place.
 
 ## Features added by the maintainer
 
@@ -125,6 +125,7 @@ The model can keep detailed notes about a task outside the context window, in **
 - **Per-chat and per-hierarchy-cell overrides.** The composer sheet **Chat cold memory** now has a **Tool output in this chat** section: payload trimming, file write limit, stacktrace and test-output compactors. A hierarchy cell has the same two fields for payload trimming and the file write limit. Priority: chat override -> hierarchy cell -> model limits -> global settings.
 - **Model limits.** The per-model payload-trim and file-write fields are gone; instead there is a **Context warning threshold** slider 50-100% (a per-model override, unset by default). All context limits (warning threshold, compaction threshold, cold-memory cells 1-40, tokens per cell 200-8000) are now numeric inputs.
 - All new features are on by default and have a switch or setting in the UI.
+- Build 44 fixes a file-split mistake: the **Tool output** and **Prompt hints in the system prompt** groups were not shown on the Context settings page; they are visible now.
 
 ## Build
 
