@@ -74,6 +74,18 @@ jobs:
             app/src/main/res/values/strings.xml app/src/main/res/values-*/strings.xml
           git status --short
 
+      - name: Prepare signing keystore and version code
+        run: |
+          base64 -d recipe/signing/debug.keystore.b64 > "$GITHUB_WORKSPACE/signing-debug.keystore"
+          {
+            echo "storeFile=$GITHUB_WORKSPACE/signing-debug.keystore"
+            echo "storePassword=android"
+            echo "keyAlias=androiddebugkey"
+            echo "keyPassword=android"
+          } > src/local.properties
+          sed -i -E "s/^([[:space:]]*)versionCode = [0-9]+/\1versionCode = ${{ github.run_number }}/" src/app/build.gradle.kts
+          grep -n "versionCode" src/app/build.gradle.kts | head -3
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -84,12 +96,6 @@ jobs:
           packages: "platform-tools ndk;28.2.13676358"
 
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Cache debug keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
 
       - name: Fetch sherpa-onnx AAR
         working-directory: src
@@ -128,7 +134,7 @@ jobs:
             "agora-mt-${{ github.run_number }}.apk" source.tar.gz \
             --repo "${{ github.repository }}" \
             --title "Agora MT (unofficial) build ${{ github.run_number }}" \
-            --notes "Agora MT: unofficial personal AI-built modification of Agora (github.com/newo-ether/Agora) at commit 911da39, GPL-3.0. Changes: recursive-subagents.patch + fixes/ (recursive subagents, model-driven context tools, per-model limits, history tool-payload trimming). Not affiliated with or endorsed by the Agora project. applicationId: com.newoether.agora.mt (new package id, installs as a separate app alongside earlier builds of this mod and the official Agora app instead of updating com.newoether.agora.rs.mod)"
+            --notes "Agora MT: unofficial personal AI-built modification of Agora (github.com/newo-ether/Agora) at commit 911da39, GPL-3.0. Changes: recursive-subagents.patch + fixes/ (recursive subagents, model-driven context tools, per-model limits, history tool-payload trimming). Not affiliated with or endorsed by the Agora project. applicationId: com.newoether.agora.mt; signed with the committed public debug keystore, so builds with this applicationId install as updates over each other (build 43 used a throwaway key: uninstall it once before installing this build)"
 
       - name: Publish diagnostics on failure
         if: failure()
