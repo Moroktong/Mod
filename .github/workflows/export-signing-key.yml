@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   export:
@@ -16,24 +17,37 @@ jobs:
           fetch-depth: 0
 
       - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
 
-      - name: Export keystore
+      - name: Probe and export
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          ls -la "$HOME/.android" || true
-          test -f "$HOME/.android/debug.keystore"
-          mkdir -p signing
-          base64 -w0 "$HOME/.android/debug.keystore" > signing/debug.keystore.b64
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -v > signing/keystore-info.txt 2>&1 || true
-          wc -c signing/debug.keystore.b64
+          {
+            echo "cache-hit=${{ steps.cache.outputs.cache-hit }}"
+            echo "== cache list =="
+            curl -s -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" | head -c 6000
+            echo
+            echo "== home android =="
+            ls -la "$HOME/.android" 2>&1 || true
+            echo "== find =="
+            find "$HOME" -maxdepth 4 -name '*.keystore' -ls 2>/dev/null || true
+            find /tmp /home /root -maxdepth 6 -name '*.keystore' -ls 2>/dev/null | head -20 || true
+          } > probe.txt 2>&1
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p signing
+            base64 -w0 "$HOME/.android/debug.keystore" > signing/debug.keystore.b64
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -v > signing/keystore-info.txt 2>&1 || true
+          fi
 
-      - name: Commit keystore
+      - name: Commit results
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add signing/debug.keystore.b64 signing/keystore-info.txt
-          git rm .github/workflows/export-signing-key.yml
-          git commit -m "signing: store public debug keystore of build 43"
+          git add probe.txt
+          [ -f signing/debug.keystore.b64 ] && git add signing/debug.keystore.b64 signing/keystore-info.txt || true
+          git commit -m "signing: probe cached keystore"
           git push
