@@ -1,0 +1,150 @@
+cache-hit=
+== cache list ==
+{
+  "total_count": 78,
+  "actions_caches": [
+    {
+      "id": 12375166072,
+      "ref": "refs/heads/main",
+      "key": "gradle-home-v1|Linux-X64|build[6258048619f35df7b1b1e442727aca0b]-6836138f97bd31c57dcd95f8394fd7e23494dbab",
+      "version": "efbc4f98d90c3a37d4c88199cd0a027f9a903840cd0ec083c3af7c7fd4363155",
+      "last_accessed_at": "2026-12-18T17:54:34.850523Z",
+      "created_at": "2026-12-18T17:54:34.850523Z",
+      "size_in_bytes": 10603131
+    },
+    {
+      "id": 12375163590,
+      "ref": "refs/heads/main",
+      "key": "gradle-kotlin-dsl-v1-6202bd2322611c39acc2c704a1473050",
+      "version": "8258701ccc9ce64517b00e8188533e234634f755e68563440a353ad8f29f2054",
+      "last_accessed_at": "2026-12-18T17:54:32.987830Z",
+      "created_at": "2026-12-18T17:54:32.987830Z",
+      "size_in_bytes": 249498
+    },
+    {
+      "id": 12375163382,
+      "ref": "refs/heads/main",
+      "key": "gradle-instrumented-jars-v1-d7a68b4e2c2ed33169e8650dc09a859b",
+      "version": "4ff68880fc166bea1723f6e820e283e0fd6763c7bca74475854693616d42f46a",
+      "last_accessed_at": "2026-12-18T17:54:32.646069Z",
+      "created_at": "2026-12-18T17:54:32.646069Z",
+      "size_in_bytes": 69389
+    },
+    {
+      "id": 12375163394,
+      "ref": "refs/heads/main",
+      "key": "gradle-groovy-dsl-v1-9be6aa3441298a2a70cd58a339168f35",
+      "version": "442afb47616becd79896b18d86ee5a006ddc168b640702ea228a90bdb3f6ec81",
+      "last_accessed_at": "2026-12-18T17:54:32.642740Z",
+      "created_at": "2026-12-18T17:54:32.642740Z",
+      "size_in_bytes": 109001
+    },
+    {
+      "id": 12372740568,
+      "ref": "refs/heads/main",
+      "key": "gradle-transforms-v1-a58f94d88d54ed84a7ca42c7c596bb8a",
+      "version": "00fad2af547a30f915e8e6c098d917113dab5c377ae72e2251ec69f666d9cbcb",
+      "last_accessed_at": "2026-12-18T17:42:25.838589Z",
+      "created_at": "2026-12-18T17:03:03.808829Z",
+      "size_in_bytes": 388388973
+    },
+    {
+      "id": 12372736478,
+      "ref": "refs/heads/main",
+      "key": "gradle-instrumented-jars-v1-ff94d748c2d456f7e0b6e44fa71560e6",
+      "version": "4ff68880fc166bea1723f6e820e283e0fd6763c7bca74475854693616d42f46a",
+      "last_accessed_at": "2026-12-18T17:42:25.835297Z",
+      "created_at": "2026-12-18T17:02:57.711323Z",
+      "size_in_bytes": 70100
+    },
+    {
+      "id": 12111750027,
+      "ref": "refs/heads/main",
+      "key": "gradle-generated-gradle-jars-v1-a170f616d8fd19db0bb463c397263c9f",
+      "version": "1dd7ee65b9441cc383464bf5c2d02594354f36def5532169a9738b271def0609",
+      "last_accessed_at": "2026-12-18T17:42:25.833195Z",
+      "created_at": "2026-12-14T16:22:03.078592Z",
+      "size_in_bytes": 42069610
+    },
+    {
+      "id": 12372736480,
+      "ref": "refs/heads/main",
+      "key": "gradle-groovy-dsl-v1-dae3755d4adf38db9683cb5136585725",
+      "version": "442afb47616becd79896b18d86ee5a006ddc168b640702ea228a90bdb3f6ec81",
+      "last_accessed_at": "2026-12-18T17:42:25.829277Z",
+      "created_at": "2026-12-18T17:02:57.723053Z",
+      "size_in_bytes": 108603
+    },
+    {
+      "id": 12111750736,
+      "ref": "refs/heads/main",
+      "key": "gradle-wrapper-zips-v1-32a3a100d181ec75e824fde1164fcedd",
+      "version": "8a04038d962ef3e4f9b3b400c96b02d5e13ffafb862b4f8df370265d194ca8b3",
+      "last_accessed_at": "2026-12-18T17:42:25.827146Z",
+      "created_at": "2026-12-14T16:22:04.222080Z",
+      "size_in_bytes": 139612980
+    },
+    {
+      "id": 12115673599,
+      "ref": "refs/heads/main",
+      "key": "gradle-dependencies-v1-ecae97dcad0698876cb960273f4bfc2a",
+      "version": "1c52a3a7b4256dbf4cb0b91ebdf0637b7fca6c8cf427ab687855671174f38301",
+      "last_accessed_at": "2026-12-18T17:42:25.825Z",
+      "created_at": "2026-12-14T17:29:39.900483Z",
+      "size_in_bytes": 529667345
+    },
+    {
+      "id": 12124458006,
+      "ref": "refs/heads/main",
+      "key": "gradle-kotlin-dsl-v1-801773d0611f322edb9ab69ad879d97d",
+      "version": "8258701ccc9ce64517b00e8188533e234634f755e68563440a353ad8f29f2054",
+      "last_accessed_at": "2026-12-18T17:42:25.823875Z",
+      "created_at": "2026-12-14T20:11:54.938415Z",
+      "size_in_bytes": 238943
+    },
+    {
+      "id": 12372743386,
+      "ref": "refs/heads/main",
+      "key": "gradle-home-v1|Linux-X64|build[6258048619f35df7b1b1e442727aca0b]-5445c48aa72acb74a30a4103fda369e6a59b0d35",
+      "version": "efbc4f98d90c3a37d4c88199cd0a027f9a903840cd0ec083c3af7c7fd4363155",
+      "last_accessed_at": "2026-12-18T17:42:24.309036Z",
+      "created_at": "2026-12-18T17:03:06.384324Z",
+      "size_in_bytes": 10601880
+    },
+    {
+      "id": 12169984368,
+      "ref": "refs/heads/main",
+      "key": "gradle-groovy-dsl-v1-5b64aa02e88ea902cca9142a113490c4",
+      "version": "442afb47616becd79896b18d86ee5a006ddc168b640702ea228a90bdb3f6ec81",
+      "last_accessed_at": "2026-12-18T16:48:03.470638Z",
+      "created_at": "2026-12-15T14:04:32.773124Z",
+      "size_in_bytes": 117040
+    },
+    {
+      "id": 12169986818,
+      "ref": "refs/heads/main",
+      "key": "gradle-transforms-v1-09c59a1ce5652b836e25a82fb9ab1bd1",
+      "version": "00fad2af547a30f915e8e6c098d917113dab5c377ae72e2251ec69f666d9cbcb",
+      "last_accessed_at": "2026-12-18T16:48:03.464496Z",
+      "created_at": "2026-12-15T14:04:37.675264Z",
+      "size_in_bytes": 388394199
+    },
+    {
+      "id": 12169984356,
+      "ref": "refs/heads/main",
+      "key": "gradle-instrumented-jars-v1-4d3492da2aa3d35e786d575585fe90e9",
+      "version": "4ff68880fc166bea1723f6e820e283e0fd6763c7bca74475854693616d42f46a",
+      "last_accessed_at": "2026-12-18T16:48:03.461857Z",
+      "created_at": "2026-12-15T14:04:32.740007Z",
+      "size_in_bytes": 69415
+    },
+    {
+      "id": 12371189578,
+      "ref": "refs/heads/main",
+      "key": "gradle-home-v1|Linux-X64|build[6258048619f35df7b1b1e442727aca0b]-a5e3503536e73d6bfb45c49430c75c188d8a4c57",
+      "version": "efbc4f98d90c3a37d4c88199cd0a027f9a903840cd0ec083c3af7c7fd4363155",
+      "last_accessed_at": "2026-12-18T16:48:02.878385Z",
+      "created_at": "2026-12-18
+== home android ==
+ls: cannot access '/home/runner/.android': No such file or directory
+== find ==
