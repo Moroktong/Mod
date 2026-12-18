@@ -1,0 +1,38 @@
+name: init-signing-key
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  init:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate committed debug keystore
+        run: |
+          mkdir -p signing
+          keytool -genkeypair -v \
+            -keystore /tmp/mt-debug.keystore \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          base64 -w0 /tmp/mt-debug.keystore > signing/debug.keystore.b64
+          keytool -list -keystore /tmp/mt-debug.keystore -storepass android -v > signing/keystore-info.txt
+          wc -c signing/debug.keystore.b64
+
+      - name: Commit keystore and clean up
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add signing/debug.keystore.b64 signing/keystore-info.txt
+          git rm -f --ignore-unmatch probe.txt .github/workflows/init-signing-key.yml
+          git commit -m "signing: commit permanent public debug keystore for com.newoether.agora.mt"
+          git push
