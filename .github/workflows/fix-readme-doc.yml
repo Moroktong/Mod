@@ -1,0 +1,59 @@
+name: fix-readme-doc
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update README for build 43
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('README.md')
+          s = p.read_text(encoding='utf-8')
+          pairs = [
+              ('**Latest build: [build 25](https://github.com/Moroktong/Mod/releases/tag/build-25)** (2026-12-15)',
+               '**Latest build: [build 43](https://github.com/Moroktong/Mod/releases/tag/build-43)** (2026-12-18)'),
+              ('- **APK:** [agora-mt-25.apk](https://github.com/Moroktong/Mod/releases/download/build-25/agora-mt-25.apk) — 69 948 200 bytes, sha256 `001e913ddefcc4e76298bb6c4bc64af2aeefd9e198e39d4ddb778292b1a73896`',
+               '- **APK:** [agora-mt-43.apk](https://github.com/Moroktong/Mod/releases/download/build-43/agora-mt-43.apk) — 69 981 484 bytes, sha256 `bc2087c34ae6a053a8510edea61154c165db1dc3f2832f6b1c95668f2544528f`'),
+              ('- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-25/source.tar.gz)',
+               '- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-43/source.tar.gz) — 32 016 703 bytes, sha256 `25324fc37c13366700c99ccc98bd0d536b186dfd49dd77d5e8dafbf19c571e77`'),
+              ('- **Application ID:** `com.newoether.agora.rs.mod` — unchanged by the rename to Agora MT, so the app installs over earlier builds of this mod and keeps its data; it also installs alongside the official Agora app and the earlier "Agora RS" build.',
+               '- **Application ID:** `com.newoether.agora.mt` — since build 43 an independent app: it installs alongside earlier builds of this mod with `com.newoether.agora.rs.mod` (they stay installed and are not updated) and alongside the official Agora app and the earlier "Agora RS" build.'),
+              ('- Signed with a debug key — not for store distribution.',
+               '- Signed with a debug key — not for store distribution; since build 43 the key is cached between builds, so later builds of `com.newoether.agora.mt` install as updates.'),
+          ]
+          for old, new in pairs:
+              assert old in s, old
+              s = s.replace(old, new)
+          section = '''### 13. Tool-output token economy and model prompt hints (implemented, build 43)
+
+- **Tool output (Settings -> Context).** New groups **Tool output** and **Prompt hints in the system prompt**: the switch **Trim big tool calls in history** (moved from the per-model dialog, on by default), the `file_write` size limit in KB (0 — the app-wide 1 MB limit), switches for the **stacktrace compactor** and the **test/lint output compactor**, the **stack trace frame limit** (5-200), and five prompt-hint switches (git diff, file read range, edit patch, `context_status`, shell head/tail).
+- **Old shell-output compactors.** For `shell_exec` / `shell_job_get` / `shell_job_wait` results from older rounds (the newest round is never touched) stack traces are compacted: framework frames, repeated frames and frames above the limit become short markers such as `… N framework frames omitted`, `… N more frames omitted` and `frame (×N)`; passed tests in a test report collapse to `… N passed tests omitted`. Compaction is idempotent and applies only when the text becomes shorter.
+- **`file_grep`** gained `limit` (default 500, 1..500), `files_only` (return only matching file paths) and `include_ignored` (do not skip `.gitignore` files). `.gitignore` is honored by default; when a backend cannot read ignore rules, the result says so.
+- **Per-chat and per-hierarchy-cell overrides.** The composer sheet **Chat cold memory** now has a **Tool output in this chat** section: payload trimming, file write limit, stacktrace and test-output compactors. A hierarchy cell has the same two fields for payload trimming and the file write limit. Priority: chat override -> hierarchy cell -> model limits -> global settings.
+- **Model limits.** The per-model payload-trim and file-write fields are gone; instead there is a **Context warning threshold** slider 50-100% (a per-model override, unset by default). All context limits (warning threshold, compaction threshold, cold-memory cells 1-40, tokens per cell 200-8000) are now numeric inputs.
+- All new features are on by default and have a switch or setting in the UI.
+
+'''
+          marker = '\n## Build\n'
+          assert marker in s
+          s = s.replace(marker, '\n' + section + '## Build\n', 1)
+          p.write_text(s, encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git rm .github/workflows/fix-readme-doc.yml
+          git commit -m "docs: README — build 43, new applicationId com.newoether.agora.mt"
+          git push
