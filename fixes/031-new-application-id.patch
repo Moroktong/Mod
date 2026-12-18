@@ -1,0 +1,13 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 64fcb6a..9bbe85f 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -33,7 +33,7 @@ android {
+     ndkVersion = "28.2.13676358"
+ 
+     defaultConfig {
+-        applicationId = "com.newoether.agora.rs.mod"
++        applicationId = "com.newoether.agora.mt"
+         minSdk = 26
+         targetSdk = 36
+         versionCode = 39

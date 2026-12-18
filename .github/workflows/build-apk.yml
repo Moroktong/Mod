@@ -85,6 +85,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
       - name: Fetch sherpa-onnx AAR
         working-directory: src
         run: bash ./.github/fetch-sherpa-aar.sh
@@ -122,7 +128,7 @@ jobs:
             "agora-mt-${{ github.run_number }}.apk" source.tar.gz \
             --repo "${{ github.repository }}" \
             --title "Agora MT (unofficial) build ${{ github.run_number }}" \
-            --notes "Agora MT: unofficial personal AI-built modification of Agora (github.com/newo-ether/Agora) at commit 911da39, GPL-3.0. Changes: recursive-subagents.patch + fixes/ (recursive subagents, model-driven context tools, per-model limits, history tool-payload trimming). Not affiliated with or endorsed by the Agora project. applicationId: com.newoether.agora.rs.mod (unchanged, installs over earlier builds of this mod and keeps app data; installs alongside the official Agora RS app)"
+            --notes "Agora MT: unofficial personal AI-built modification of Agora (github.com/newo-ether/Agora) at commit 911da39, GPL-3.0. Changes: recursive-subagents.patch + fixes/ (recursive subagents, model-driven context tools, per-model limits, history tool-payload trimming). Not affiliated with or endorsed by the Agora project. applicationId: com.newoether.agora.mt (new package id, installs as a separate app alongside earlier builds of this mod and the official Agora app instead of updating com.newoether.agora.rs.mod)"
 
       - name: Publish diagnostics on failure
         if: failure()
