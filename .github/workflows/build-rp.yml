@@ -1,0 +1,168 @@
+name: build-rp
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rp]
+    paths:
+      - 'rp/**'
+      - '.github/workflows/build-rp.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-rp
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout upstream Agora
+        uses: actions/checkout@v4
+        with:
+          repository: newo-ether/Agora
+          ref: 911da39204ec1656cf90fc12f6a2ccd071dcef8c
+          submodules: recursive
+          path: src
+          fetch-depth: 1
+
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+        with:
+          path: recipe
+
+      - name: Decode and verify base patch
+        run: |
+          base64 -d recipe/recursive-subagents.patch.b64 | gunzip > /tmp/rs.patch
+          actual=$(sha256sum /tmp/rs.patch | cut -d' ' -f1)
+          echo "decoded_sha256=$actual" > "$GITHUB_WORKSPACE/verify.txt"
+          test "$actual" = "7982fe5fc4eb7231d6972455d0fe2881087f50dc543d5a05c657983ce1172df8"
+
+      - name: Apply base patch, fixes and the Agora RP layer
+        run: |
+          cd src
+          git apply -p2 --verbose /tmp/rs.patch
+          shopt -s nullglob
+          for f in ../recipe/fixes/*.patch; do
+            echo "applying $f"
+            git apply -p1 --verbose "$f"
+          done
+          for first in ../recipe/fixes/*.b64.tar.gz.part00; do
+            bundle="${first%00}"
+            parts=("${bundle}"*)
+            echo "bundle $first has ${#parts[@]} parts"
+            rm -rf /tmp/fixbundle && mkdir -p /tmp/fixbundle
+            cat "${parts[@]}" | base64 -d | tar xzf - -C /tmp/fixbundle
+            for f in /tmp/fixbundle/*.patch; do
+              echo "applying bundled $f"
+              git apply -p1 --verbose "$f"
+            done
+          done
+          for f in ../recipe/rp/*.patch; do
+            echo "applying RP $f"
+            git apply -p1 --verbose "$f"
+          done
+          for first in ../recipe/rp/*.b64.tar.gz.part00; do
+            bundle="${first%00}"
+            parts=("${bundle}"*)
+            echo "RP bundle $first has ${#parts[@]} parts"
+            rm -rf /tmp/rpbundle && mkdir -p /tmp/rpbundle
+            cat "${parts[@]}" | base64 -d | tar xzf - -C /tmp/rpbundle
+            for f in /tmp/rpbundle/*.patch; do
+              echo "applying RP bundled $f"
+              git apply -p1 --verbose "$f"
+            done
+          done
+          # Agora RP identity: separate application id, name and version line.
+          sed -i -E -e 's/applicationId = "com\.newoether\.agora\.mt"/applicationId = "com.newoether.agora.rp"/' \
+            -e 's/versionName = "2\.3\.6-mod"/versionName = "0.1.0-rp"/' app/build.gradle.kts
+          sed -i -e 's|<string name="app_name">Agora RS Mod</string>|<string name="app_name">Agora RP</string>|' \
+            -e 's|<string name="app_name">Agora</string>|<string name="app_name">Agora RP</string>|' \
+            -e 's|<string name="app_name">Agora RS</string>|<string name="app_name">Agora RP</string>|' \
+            app/src/main/res/values/strings.xml app/src/main/res/values-*/strings.xml
+          grep -n 'applicationId\|versionName' app/build.gradle.kts | head -5
+          git status --short | tail -5
+
+      - name: Prepare signing keystore and version code
+        run: |
+          base64 -d recipe/signing/debug.keystore.b64 > "$GITHUB_WORKSPACE/signing-debug.keystore"
+          {
+            echo "storeFile=$GITHUB_WORKSPACE/signing-debug.keystore"
+            echo "storePassword=android"
+            echo "keyAlias=androiddebugkey"
+            echo "keyPassword=android"
+          } > src/local.properties
+          sed -i -E "s/^([[:space:]]*)versionCode = [0-9]+/\1versionCode = ${{ github.run_number }}/" src/app/build.gradle.kts
+          grep -n "versionCode" src/app/build.gradle.kts | head -3
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools ndk;28.2.13676358"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch sherpa-onnx AAR
+        working-directory: src
+        run: bash ./.github/fetch-sherpa-aar.sh
+
+      - name: Build PRoot runtime
+        working-directory: src
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          chmod +x ./build-proot.sh
+          ./build-proot.sh
+
+      - name: Build F-Droid Release APK
+        working-directory: src
+        run: |
+          chmod +x ./gradlew
+          set -o pipefail
+          ./gradlew assembleFdroidRelease \
+            -x lintVitalAnalyzeFdroidRelease \
+            -x lintVitalReportFdroidRelease \
+            -x lintVitalFdroidRelease \
+            --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Publish APK and source to Releases
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(find src/app/build/outputs/apk/fdroid/release -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" "agora-rp-${{ github.run_number }}.apk"
+          curl -fL -o upstream.tar.gz \
+            "https://github.com/newo-ether/Agora/archive/911da39204ec1656cf90fc12f6a2ccd071dcef8c.tar.gz"
+          tar -czf source.tar.gz upstream.tar.gz recipe/recursive-subagents.patch.b64 recipe/fixes recipe/rp
+          gh release create "rp-build-${{ github.run_number }}" \
+            "agora-rp-${{ github.run_number }}.apk" source.tar.gz \
+            --repo "${{ github.repository }}" \
+            --title "Agora RP build ${{ github.run_number }}" \
+            --notes "Agora RP: separate RP client on the same Agora base (github.com/newo-ether/Agora at commit 911da39, GPL-3.0). Its own applicationId (com.newoether.agora.rp), its own storage: characters (SillyTavern cards), lorebook with call groups, RP chats and settings. The lorebook is a tool: only the group index is in the prompt, the model calls lore_open / lore_search to read groups. Not affiliated with or endorsed by the Agora project. Signed with the committed public debug keystore; installs as an update over later RP builds."
+
+      - name: Publish diagnostics on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p diag
+          if [ -f "$GITHUB_WORKSPACE/build.log" ]; then
+            tail -c 300000 "$GITHUB_WORKSPACE/build.log" > diag/build-tail.log
+          else
+            echo "no build log" > diag/build-tail.log
+          fi
+          cp "$GITHUB_WORKSPACE/verify.txt" diag/verify.txt 2>/dev/null || true
+          files="diag/build-tail.log"
+          [ -f diag/verify.txt ] && files="$files diag/verify.txt"
+          gh release create "diag-rp-${{ github.run_number }}" $files \
+            --repo "${{ github.repository }}" \
+            --title "diagnostics rp ${{ github.run_number }}" \
+            --notes "Failed RP build log tail" || true
