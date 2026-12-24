@@ -183,3 +183,20 @@ A **model pool** is one model that appears in every model list (chat, Tasks/Loop
 Complete corresponding source = the upstream tarball at the pinned commit + the patches in this repository. Every release ships `source.tar.gz` containing both.
 
 See `FEATURES.md` for the Russian description.
+
+## Goal of this modification
+
+**Short version:** the original is limited in the set of tools for coding work; the goal was an app that functionally matches the leading agent-client environments — more automation, less resources spent, better quality of the work done.
+
+**Expanded:**
+
+- **Parity with agentic coding clients.** Agora is a strong chat client, but a chat client is not an agent environment. This modification gives the model everything an agent is judged by — a shell on a real device or over SSH, file reading, searching and writing, web search and page fetching, cold memory, context control, and subagents that can delegate further — and prices every one of those tools in tokens, so the AI plans its own work instead of being driven step by step by a human. The point is to reach, on a phone and with the user's own keys, what full desktop agent clients provide.
+- **More automation.** The AI controls its own context (`context_status`, `compress_context`, `clear_context`) and is warned before the window fills up; it delegates through hierarchy templates with prepared cells, tools and limits; recurring work runs as saved Tasks and Loops; a model pool switches to a working provider on its own, tests members before a request goes out, returns to the priority members when they answer again, and spreads parallel requests by per-member limits. Every place where a human used to babysit a long session — compaction, retries, model failover, splitting a big file into writes — is now handled by the app.
+- **Economy of resources.** Every token spent is a token paid for and waited for: old tool payloads are trimmed in history, shell output is compacted, prompt hints keep the model from wastefully re-reading, every tool carries its token cost, tools can be switched off one by one, per-model, per-chat, per-hierarchy-cell and per-pool-member limits keep the request inside the window it is meant for, and model pools spend cheap members on ordinary requests and keep the reserve for the day the others fail.
+- **Quality of the work done.** Long jobs must not lose their place: cold memory keeps detailed notes outside the context window, the summary written by the model replaces history non-destructively, subagent settings follow the child instead of the parent, a dead provider no longer eats a user-visible timeout, and the answer is restarted cleanly on the next member instead of arriving broken.
+
+## Thanks
+
+- **To Agora and its developer** — https://github.com/newo-ether/Agora — for the app this repository is built on: its architecture, provider layer, interface, design decisions and the discipline of its codebase. Everything that works well in the base belongs to its author; this modification only builds on top of it.
+- **To the authors of the open-source libraries** the app is built with (Kotlin, Jetpack Compose, Room, DataStore, kotlinx.serialization, OkHttp, and the rest) — for the work that makes a personal modification like this possible.
+- **To the GNU GPL v3.0** — for keeping the source of both the original and this modification open, so that the changes described above can be read, checked and carried further.
