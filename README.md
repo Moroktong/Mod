@@ -4,10 +4,10 @@ Personal, unofficial modification of **Agora** — https://github.com/newo-ether
 
 ## Download
 
-**Latest build: [build 54](https://github.com/Moroktong/Mod/releases/tag/build-54)** (2026-12-24)
+**Latest build: [build 57](https://github.com/Moroktong/Mod/releases/tag/build-57)** (2026-12-26)
 
-- **APK:** [agora-mt-54.apk](https://github.com/Moroktong/Mod/releases/download/build-54/agora-mt-54.apk) — 70 026 736 bytes, sha256 `d0d5897820d678d9b475fae1f45215f4cb5ba83e7193987de04f04b131060e6e`
-- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-54/source.tar.gz) — 32 070 409 bytes, sha256 `41b4e61b0cd0551a67a25272047d5963b51f35215eed3f28d1afdef41fdfc8ea`
+- **APK:** [agora-mt-57.apk](https://github.com/Moroktong/Mod/releases/download/build-57/agora-mt-57.apk) — 70 033 488 bytes, sha256 `27d5fcfd17fe3c498c381222255e96aca10b380220c4c4654fd7228f02693c3f`
+- **Corresponding source:** [source.tar.gz](https://github.com/Moroktong/Mod/releases/download/build-57/source.tar.gz) — 32 085 568 bytes, sha256 `2e94207166cb8df9aea281e24053f257a8f9a6bd4f7bf74a91a13d20472dcb1c`
 - **All releases:** https://github.com/Moroktong/Mod/releases
 
 Every release is cumulative: it already contains all changes from the earlier builds.
